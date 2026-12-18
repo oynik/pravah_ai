@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import SafePhoto from "@/components/SafePhoto";
 import { fetchTicketStatus } from "@/lib/api";
+import { formatISTDateTime } from "@/lib/format";
 import type { ReportTicketResponse } from "@/lib/types";
 
 interface TicketTrackerProps {
@@ -115,6 +117,8 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
                   : rep.is_unmapped_zone
                     ? "Unmapped Zone Report"
                     : "Rejected Spam Report"}
+                {" • "}
+                <span>{formatISTDateTime(rep.created_at)}</span>
               </p>
             </div>
             <span
@@ -183,11 +187,11 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
               <div className="mb-1.5 text-[11px] font-bold uppercase text-slate-500">
                 Before (Citizen Photo)
               </div>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <SafePhoto
                 src={rep.image_url}
                 alt="Citizen submission"
                 className="h-44 w-full rounded-lg object-cover bg-slate-200"
+                fallbackText="Submission photo unavailable"
               />
             </div>
 
@@ -196,11 +200,11 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
                 After (Cleanup Proof)
               </div>
               {data?.after_image_url ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
+                <SafePhoto
                   src={data.after_image_url}
                   alt="Worker cleanup proof"
                   className="h-44 w-full rounded-lg object-cover bg-slate-200"
+                  fallbackText="Cleanup proof unavailable"
                 />
               ) : (
                 <div className="flex h-44 items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-400">

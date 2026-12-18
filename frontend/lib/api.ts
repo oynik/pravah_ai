@@ -42,21 +42,50 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     cache: "no-store",
   });
   if (!res.ok) {
-    let message = `HTTP ${res.status}`;
+    let message = `Request failed (HTTP ${res.status})`;
     let code: string | undefined;
     let verdict: CleanupVerdict | undefined;
     try {
       const errBody = await res.json();
-      const d = errBody?.detail;
+      const d = errBody?.detail ?? errBody?.message ?? errBody;
       if (typeof d === "string") {
-        message = d;
+        // Handle stringified JSON detail cleanly if any proxy wrapped it
+        if (d.trim().startsWith("{")) {
+          try {
+            const parsed = JSON.parse(d) as {
+              message?: string;
+              code?: string;
+              verdict?: CleanupVerdict;
+            };
+            message = parsed.message || message;
+            code = parsed.code;
+            verdict = parsed.verdict;
+          } catch {
+            message = d;
+          }
+        } else {
+          message = d;
+        }
+      } else if (Array.isArray(d) && d.length > 0) {
+        const first = d[0] as { msg?: string };
+        message = first?.msg || "Please check your submitted fields and try again.";
       } else if (d && typeof d === "object") {
-        message = typeof d.message === "string" ? d.message : JSON.stringify(d);
-        code = typeof d.code === "string" ? d.code : undefined;
-        verdict = d.verdict as CleanupVerdict | undefined;
+        const obj = d as {
+          message?: unknown;
+          code?: unknown;
+          verdict?: CleanupVerdict;
+        };
+        message =
+          typeof obj.message === "string"
+            ? obj.message
+            : "Verification failed. Please check the uploaded image and try again.";
+        code = typeof obj.code === "string" ? obj.code : undefined;
+        verdict = obj.verdict;
       }
     } catch {
-      // keep status text
+      if (res.status >= 500) {
+        message = "Server is waking up or temporarily busy. Please try again in a few seconds.";
+      }
     }
     throw new ApiError(message, res.status, code, verdict);
   }

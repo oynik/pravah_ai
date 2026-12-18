@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { assignCrew, fetchDrainDetail } from "@/lib/api";
+import { formatISTDate } from "@/lib/format";
 import type { DrainDetailResponse, DrainRiskItem } from "@/lib/types";
 
 interface DrainDetailDrawerProps {
@@ -301,7 +302,7 @@ function DrainDetailDrawerContent({
                         {log.cause.replace(/_/g, " ")}
                       </span>
                       <span className="ml-2 text-slate-400">
-                        {new Date(log.logged_at).toLocaleDateString()}
+                        {formatISTDate(log.logged_at)}
                       </span>
                     </div>
                     <div className="font-mono text-[11px] text-slate-600">

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import SafePhoto from "@/components/SafePhoto";
 import { fetchReports } from "@/lib/api";
+import { formatISTDateTime } from "@/lib/format";
 import type { ReportItem } from "@/lib/types";
 
 interface CitizenFeedTabProps {
@@ -92,11 +94,11 @@ export default function CitizenFeedTab({
               }`}
             >
               <div className="flex gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <SafePhoto
                   src={rep.image_url}
                   alt={rep.ticket_code}
                   className="h-16 w-16 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
+                  fallbackText="No img"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-1">
@@ -120,21 +122,26 @@ export default function CitizenFeedTab({
                     {rep.ai_summary}
                   </p>
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                    {rep.is_valid ? (
-                      <>
-                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
-                          Depth: {rep.estimated_depth} ({rep.severity}/5)
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-semibold">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {rep.is_valid ? (
+                        <>
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
+                            Depth: {rep.estimated_depth} ({rep.severity}/5)
+                          </span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
+                            {rep.drain_code || "Unmapped Zone Alert"}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700">
+                          Spam Filtered ({rep.detected_cause})
                         </span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
-                          {rep.drain_code || "Unmapped Zone Alert"}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700">
-                        Spam Filtered ({rep.detected_cause})
-                      </span>
-                    )}
+                      )}
+                    </div>
+                    <span className="font-normal text-slate-400">
+                      {formatISTDateTime(rep.created_at)}
+                    </span>
                   </div>
                 </div>
               </div>

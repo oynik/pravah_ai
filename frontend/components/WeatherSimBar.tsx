@@ -98,47 +98,47 @@ export default function WeatherSimBar({
         </div>
 
         {/* Right: 4 Operational KPIs */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:w-[560px]">
-          <div className="rounded-xl border border-red-200 bg-red-50/60 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-red-700">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:w-[580px]">
+          <div className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2.5">
+            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-red-700">
               Critical (≥80)
             </div>
-            <div className="mt-0.5 text-2xl font-bold text-[#DC2626]">
+            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#DC2626]">
               {kpis ? kpis.critical_count : "--"}
             </div>
-            <div className="text-[10px] text-red-600/80">Immediate jetting</div>
+            <div className="truncate text-[10px] text-red-600/80">Immediate jetting</div>
           </div>
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2.5">
+            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-amber-800">
               High Risk (55–79)
             </div>
-            <div className="mt-0.5 text-2xl font-bold text-[#D97706]">
+            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#D97706]">
               {kpis ? kpis.high_count : "--"}
             </div>
-            <div className="text-[10px] text-amber-700/80">Pre-monsoon desilt</div>
+            <div className="truncate text-[10px] text-amber-700/80">Pre-monsoon desilt</div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-500">
               Avg Ward MPI
             </div>
-            <div className="mt-0.5 text-2xl font-bold text-[#0F172A]">
+            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0F172A]">
               {kpis ? kpis.avg_mpi.toFixed(1) : "--"}
             </div>
-            <div className="text-[10px] text-slate-500">
+            <div className="truncate text-[10px] text-slate-500">
               RF CPU: {kpis ? `${kpis.inference_ms} ms` : "--"}
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              DBSCAN Hotspots
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-500">
+              Hotspots
             </div>
-            <div className="mt-0.5 text-2xl font-bold text-[#0F172A]">
+            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0F172A]">
               {kpis ? kpis.active_hotspots : "--"}
             </div>
-            <div className="text-[10px] text-slate-500">
+            <div className="truncate text-[10px] text-slate-500">
               {kpis ? `${kpis.total_drains} KDMC drains` : "250m Haversine"}
             </div>
           </div>

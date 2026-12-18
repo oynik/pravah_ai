@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import SafePhoto from "@/components/SafePhoto";
 import { ApiError, resolveMaintenanceDrain, startMaintenanceTask } from "@/lib/api";
 import type {
   CleanupVerdict,
@@ -132,11 +133,11 @@ export default function WorkOrderCard({
           <div className="mb-1 text-[10px] font-bold uppercase text-slate-500">
             Before Photo (Citizen Report)
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <SafePhoto
             src={before_image_url}
             alt={`Before photo for ${drain.code}`}
             className="h-36 w-full rounded-lg object-cover bg-slate-200"
+            fallbackText="Before photo unavailable"
           />
         </div>
       )}
@@ -219,7 +220,11 @@ export default function WorkOrderCard({
             </p>
           </div>
         ) : (
-          errorMsg && <p className="text-xs font-medium text-rose-700">{errorMsg}</p>
+          errorMsg && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+              {errorMsg}
+            </div>
+          )
         )}
 
         <button

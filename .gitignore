@@ -15,6 +15,7 @@ htmlcov/
 
 # Environment secrets (never commit real keys!)
 .env
+*.env
 .env.local
 .env.*.local
 backend/.env

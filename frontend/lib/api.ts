@@ -1,5 +1,6 @@
 import type {
   AnalyticsSummaryResponse,
+  CleanupVerdict,
   DrainDetailResponse,
   DrainsRiskResponse,
   HealthResponse,
@@ -16,22 +17,48 @@ const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "https://pravah-ai-yoe6.onrender.com"
 ).replace(/\/+$/, "");
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  verdict?: CleanupVerdict;
+
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    verdict?: CleanupVerdict
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.verdict = verdict;
+  }
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     cache: "no-store",
   });
   if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
+    let message = `HTTP ${res.status}`;
+    let code: string | undefined;
+    let verdict: CleanupVerdict | undefined;
     try {
       const errBody = await res.json();
-      if (errBody?.detail) {
-        detail = typeof errBody.detail === "string" ? errBody.detail : JSON.stringify(errBody.detail);
+      const d = errBody?.detail;
+      if (typeof d === "string") {
+        message = d;
+      } else if (d && typeof d === "object") {
+        message = typeof d.message === "string" ? d.message : JSON.stringify(d);
+        code = typeof d.code === "string" ? d.code : undefined;
+        verdict = d.verdict as CleanupVerdict | undefined;
       }
     } catch {
       // keep status text
     }
-    throw new Error(detail);
+    throw new ApiError(message, res.status, code, verdict);
   }
   return (await res.json()) as T;
 }

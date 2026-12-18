@@ -137,9 +137,15 @@ export default function WorkerAppPage() {
         {/* Closed-Loop Reset Confirmation */}
         {resolvedBanner && (
           <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900 shadow-xs">
-            <div className="font-bold">
-              Closed-Loop Reset Complete — {resolvedBanner.updated_drain.code}
+            <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+              <span>
+                Vision AI Verified &amp; Closed-Loop Reset — {resolvedBanner.updated_drain.code}
+              </span>
+              <span className="font-mono text-[11px]">
+                Residual blockage: {resolvedBanner.cleanup_verdict.residual_blockage_pct}%
+              </span>
             </div>
+            <p className="mt-1">{resolvedBanner.cleanup_verdict.ai_summary}</p>
             <p className="mt-1">
               Silt reset to <strong>{resolvedBanner.updated_drain.silt_level_pct}%</strong>, linked citizen tickets cleared, and live MPI recalculated to{" "}
               <strong className="font-mono">

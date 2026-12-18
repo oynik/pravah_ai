@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { resolveMaintenanceDrain, startMaintenanceTask } from "@/lib/api";
+import { ApiError, resolveMaintenanceDrain, startMaintenanceTask } from "@/lib/api";
 import type {
+  CleanupVerdict,
   MaintenancePriorityItem,
   MaintenanceResolveResponse,
 } from "@/lib/types";
@@ -25,6 +26,7 @@ export default function WorkOrderCard({
   const [notes, setNotes] = useState("");
   const [busyAction, setBusyAction] = useState<"start" | "resolve" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [rejectedVerdict, setRejectedVerdict] = useState<CleanupVerdict | null>(null);
 
   const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${drain.lat},${drain.lng}`;
 
@@ -56,12 +58,16 @@ export default function WorkOrderCard({
     }
     setBusyAction("resolve");
     setErrorMsg(null);
+    setRejectedVerdict(null);
     try {
       const res = await resolveMaintenanceDrain(drain.id, proofFile, notes);
       setProofFile(null);
       setNotes("");
       onUpdated(res);
     } catch (err) {
+      if (err instanceof ApiError && err.verdict) {
+        setRejectedVerdict(err.verdict);
+      }
       setErrorMsg(err instanceof Error ? err.message : "Failed to mark cleaned");
     } finally {
       setBusyAction(null);
@@ -178,7 +184,11 @@ export default function WorkOrderCard({
             type="file"
             accept="image/*"
             capture="environment"
-            onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => {
+              setProofFile(e.target.files?.[0] ?? null);
+              setRejectedVerdict(null);
+              setErrorMsg(null);
+            }}
             className="hidden"
           />
         </label>
@@ -191,8 +201,25 @@ export default function WorkOrderCard({
           className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-[#0F172A]"
         />
 
-        {errorMsg && (
-          <p className="text-xs font-medium text-rose-700">{errorMsg}</p>
+        {rejectedVerdict ? (
+          <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-[#DC2626]">
+                Vision AI Blocked Reset
+              </span>
+              <span className="font-mono text-[11px] font-bold">
+                Blockage: {rejectedVerdict.residual_blockage_pct}%
+              </span>
+            </div>
+            <p className="mt-1">{rejectedVerdict.ai_summary}</p>
+            <p className="mt-1 text-[11px] font-semibold text-rose-700">
+              {!rejectedVerdict.is_valid_drain_scene
+                ? "Garbage/non-drain image detected. Upload an actual photo of the cleared drain."
+                : "Drain still appears blocked. Complete cleaning and upload a clear photo."}
+            </p>
+          </div>
+        ) : (
+          errorMsg && <p className="text-xs font-medium text-rose-700">{errorMsg}</p>
         )}
 
         <button
@@ -202,8 +229,8 @@ export default function WorkOrderCard({
           className="min-h-[48px] w-full rounded-xl bg-[#059669] px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
         >
           {busyAction === "resolve"
-            ? "Uploading Proof & Resetting Drain MPI..."
-            : "Mark Cleaned (Reset Drain & Notify Citizen)"}
+            ? "Verifying Proof with Gemini Vision AI..."
+            : "Verify & Mark Cleaned (Reset Drain)"}
         </button>
       </div>
     </article>

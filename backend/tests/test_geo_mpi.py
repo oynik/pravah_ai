@@ -240,3 +240,58 @@ def test_offline_weather_cache_fallback(monkeypatch) -> None:
     res = asyncio.run(get_live_or_cached_weather(FakeSupabase()))  # type: ignore[arg-type]
     assert res["source"] == "weather_cache_fallback"
     assert res["rainfall_mm_hr"] == 42.5
+
+
+def test_cleanup_gatekeeper_deterministic_guardrails(monkeypatch) -> None:
+    from app.ml.vision_gatekeeper import VisionGatekeeper
+
+    gk = VisionGatekeeper()
+
+    # Fake/non-drain scene must force is_cleaned=False and residual=100
+    monkeypatch.setattr(
+        gk,
+        "_invoke_vision_json",
+        lambda **_kwargs: {
+            "is_valid_drain_scene": False,
+            "is_cleaned": True,
+            "residual_blockage_pct": 10,
+            "confidence_score": 0.95,
+            "ai_summary": "Indoor laptop screen detected.",
+        },
+    )
+    fake_v = gk.verify_cleanup_proof(b"dummy-bytes", "image/png")
+    assert fake_v.is_valid_drain_scene is False
+    assert fake_v.is_cleaned is False
+    assert fake_v.residual_blockage_pct == 100
+
+    # Valid drain scene with >35% blockage must still block reset
+    monkeypatch.setattr(
+        gk,
+        "_invoke_vision_json",
+        lambda **_kwargs: {
+            "is_valid_drain_scene": True,
+            "is_cleaned": True,
+            "residual_blockage_pct": 60,
+            "confidence_score": 0.88,
+            "ai_summary": "Plastic waste still covering drain grate.",
+        },
+    )
+    dirty_v = gk.verify_cleanup_proof(b"dummy-bytes", "image/jpeg")
+    assert dirty_v.is_valid_drain_scene is True
+    assert dirty_v.is_cleaned is False
+
+    # Valid cleared drain with <=25% residual passes
+    monkeypatch.setattr(
+        gk,
+        "_invoke_vision_json",
+        lambda **_kwargs: {
+            "is_valid_drain_scene": True,
+            "is_cleaned": True,
+            "residual_blockage_pct": 10,
+            "confidence_score": 0.94,
+            "ai_summary": "Drain grate cleared of plastic and silt.",
+        },
+    )
+    clean_v = gk.verify_cleanup_proof(b"dummy-bytes", "image/jpeg")
+    assert clean_v.is_cleaned is True
+    assert clean_v.residual_blockage_pct == 10

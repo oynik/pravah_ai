@@ -186,10 +186,19 @@ export interface MaintenanceTaskResponse {
   message: string;
 }
 
+export interface CleanupVerdict {
+  is_valid_drain_scene: boolean;
+  is_cleaned: boolean;
+  residual_blockage_pct: number;
+  confidence_score: number;
+  ai_summary: string;
+}
+
 export interface MaintenanceResolveResponse {
   drain_id: string;
   task: MaintenanceTaskResponse["task"];
   updated_drain: DrainRiskItem;
+  cleanup_verdict: CleanupVerdict;
   message: string;
 }
 

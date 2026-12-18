@@ -98,6 +98,14 @@ class VisionVerdict(BaseModel):
     ai_summary: str
 
 
+class CleanupVerdict(BaseModel):
+    is_valid_drain_scene: bool
+    is_cleaned: bool
+    residual_blockage_pct: int = Field(ge=0, le=100)
+    confidence_score: float = Field(ge=0.0, le=1.0)
+    ai_summary: str
+
+
 class ReportSubmitResponse(BaseModel):
     id: str
     ticket_code: str
@@ -179,6 +187,7 @@ class MaintenanceResolveResponse(BaseModel):
     drain_id: str
     task: dict[str, Any]
     updated_drain: DrainRiskItem
+    cleanup_verdict: CleanupVerdict
     message: str
 
 

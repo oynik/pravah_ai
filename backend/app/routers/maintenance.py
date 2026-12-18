@@ -11,6 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from app.db import get_supabase
 from app.ml.hotspot_detector import compute_frequency_score, detect_hotspots
 from app.ml.risk_predictor import risk_predictor
+from app.ml.vision_gatekeeper import vision_gatekeeper
 from app.schemas import (
     DrainRiskItem,
     MaintenanceAssignRequest,
@@ -225,6 +226,20 @@ async def resolve_drain(
         raise HTTPException(status_code=413, detail="Proof image exceeds 10 MB size limit")
 
     mime_type = after_image.content_type or "image/jpeg"
+    cleanup_verdict = vision_gatekeeper.verify_cleanup_proof(
+        image_bytes=proof_bytes,
+        mime_type=mime_type,
+    )
+    if not cleanup_verdict.is_valid_drain_scene or not cleanup_verdict.is_cleaned:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "CLEANUP_VERIFICATION_FAILED",
+                "message": cleanup_verdict.ai_summary,
+                "verdict": cleanup_verdict.model_dump(),
+            },
+        )
+
     ext = Path(after_image.filename or "proof.jpg").suffix.lower().lstrip(".")
     if ext not in {"jpg", "jpeg", "png", "webp"}:
         ext = "png" if mime_type == "image/png" else "jpg"
@@ -319,5 +334,6 @@ async def resolve_drain(
         drain_id=drain_id,
         task=task_row,
         updated_drain=DrainRiskItem(**updated_drain),
-        message="Drain marked cleaned and MPI recalculated live.",
+        cleanup_verdict=cleanup_verdict,
+        message="Cleanup verified by Gemini Vision AI. Drain marked cleaned and MPI recalculated live.",
     )

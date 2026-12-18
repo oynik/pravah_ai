@@ -142,14 +142,17 @@ def run_smoke_test(base_url: str, full_lifecycle: bool = False) -> None:
 
             r_res = client.patch(
                 f"{base}/api/maintenance/{target_id}/resolve",
-                data={"worker_notes": "Smoke test cleanup verification"},
-                files={"after_image": ("cleanup_proof.png", make_solid_png((20, 140, 80)), "image/png")},
+                data={"worker_notes": "Attempt fake blank upload"},
+                files={"after_image": ("fake_proof.png", make_solid_png((20, 140, 80)), "image/png")},
             )
-            r_res.raise_for_status()
-            resolved = r_res.json()
-            assert resolved["task"]["status"] == "resolved"
-            assert resolved["updated_drain"]["silt_level_pct"] == 5
-            print(f"[PASS] Maintenance full lifecycle -> resolved drain {resolved['updated_drain']['code']} (silt=5%)")
+            assert r_res.status_code == 422, f"Expected 422 rejection for fake proof, got {r_res.status_code}"
+            err_detail = r_res.json()["detail"]
+            assert err_detail["code"] == "CLEANUP_VERIFICATION_FAILED"
+            assert err_detail["verdict"]["is_cleaned"] is False
+            print(
+                f"[PASS] Worker Vision Gatekeeper blocked fake cleanup proof -> "
+                f"422 ({err_detail['message']})"
+            )
 
     print("\nALL SMOKE TESTS PASSED!")
 

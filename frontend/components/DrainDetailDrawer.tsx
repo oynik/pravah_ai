@@ -173,6 +173,63 @@ function DrainDetailDrawerContent({
             </div>
           </div>
 
+          {/* Linked Citizen Photo Reports (shown immediately above MPI bars) */}
+          <div>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+              Citizen Photo Reports ({loading ? "..." : detail?.recent_reports.length ?? 0})
+            </h3>
+            {loading ? (
+              <p className="text-xs text-slate-400">Loading citizen reports...</p>
+            ) : detail && detail.recent_reports.length > 0 ? (
+              <div className="space-y-2">
+                {detail.recent_reports.map((rep) => (
+                  <div
+                    key={rep.id}
+                    className="flex gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5"
+                  >
+                    <SafePhoto
+                      src={rep.image_url}
+                      alt={rep.ticket_code}
+                      className="h-16 w-16 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
+                      fallbackText="No photo"
+                    />
+                    <div className="min-w-0 flex-1 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-mono font-bold text-[#0F172A]">
+                          {rep.ticket_code}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            !rep.is_valid
+                              ? "bg-rose-100 text-rose-700"
+                              : rep.status === "cleared"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-sky-100 text-sky-800"
+                          }`}
+                        >
+                          {rep.status}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {formatISTDateTime(rep.created_at)} • Depth:{" "}
+                        <span className="font-semibold capitalize text-slate-700">
+                          {rep.estimated_depth} ({rep.severity}/5)
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-700">
+                        {rep.ai_summary}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">
+                No citizen photo reports linked to this drain yet.
+              </p>
+            )}
+          </div>
+
           {/* R / F / C / I Breakdown */}
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -281,63 +338,6 @@ function DrainDetailDrawerContent({
             </div>
             {assignMsg && (
               <p className="mt-2 text-xs font-medium text-emerald-700">{assignMsg}</p>
-            )}
-          </div>
-
-          {/* Linked Citizen Photo Reports */}
-          <div>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-              Citizen Photo Reports ({loading ? "..." : detail?.recent_reports.length ?? 0})
-            </h3>
-            {loading ? (
-              <p className="text-xs text-slate-400">Loading citizen reports...</p>
-            ) : detail && detail.recent_reports.length > 0 ? (
-              <div className="space-y-2">
-                {detail.recent_reports.map((rep) => (
-                  <div
-                    key={rep.id}
-                    className="flex gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5"
-                  >
-                    <SafePhoto
-                      src={rep.image_url}
-                      alt={rep.ticket_code}
-                      className="h-16 w-16 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
-                      fallbackText="No photo"
-                    />
-                    <div className="min-w-0 flex-1 text-xs">
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="font-mono font-bold text-[#0F172A]">
-                          {rep.ticket_code}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            !rep.is_valid
-                              ? "bg-rose-100 text-rose-700"
-                              : rep.status === "cleared"
-                                ? "bg-emerald-100 text-emerald-700"
-                                : "bg-sky-100 text-sky-800"
-                          }`}
-                        >
-                          {rep.status}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-slate-500">
-                        {formatISTDateTime(rep.created_at)} • Depth:{" "}
-                        <span className="font-semibold capitalize text-slate-700">
-                          {rep.estimated_depth} ({rep.severity}/5)
-                        </span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-700">
-                        {rep.ai_summary}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400">
-                No citizen photo reports linked to this drain yet.
-              </p>
             )}
           </div>
 

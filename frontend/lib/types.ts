@@ -38,6 +38,10 @@ export interface DrainRiskItem {
   active_task_id: string | null;
   assigned_crew: string | null;
   task_status: string | null;
+  active_report_count?: number;
+  latest_report_ticket?: string | null;
+  latest_report_image_url?: string | null;
+  latest_report_at?: string | null;
 }
 
 export interface DrainRiskKPIs {

@@ -44,6 +44,10 @@ class DrainRiskItem(BaseModel):
     active_task_id: str | None = None
     assigned_crew: str | None = None
     task_status: str | None = None
+    active_report_count: int = 0
+    latest_report_ticket: str | None = None
+    latest_report_image_url: str | None = None
+    latest_report_at: str | None = None
 
 
 class DrainRiskKPIs(BaseModel):

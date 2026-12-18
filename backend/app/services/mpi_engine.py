@@ -182,11 +182,18 @@ def evaluate_all_drains_state(
     hotspot_res = detect_hotspots_fn(combined_points, drains)
     hotspot_drain_ids: set[str] = hotspot_res["hotspot_drain_ids"]
 
-    # Historical + verified active report incident counts per drain
+    # Historical + verified active report incident counts & latest active photo per drain
     incident_counts: Counter[str] = Counter(str(l["drain_id"]) for l in hist_logs if l.get("drain_id"))
+    active_report_count_by_drain: Counter[str] = Counter()
+    latest_report_by_drain: dict[str, dict[str, Any]] = {}
     for rep in active_verified_reports:
-        if rep.get("drain_id"):
-            incident_counts[str(rep["drain_id"])] += 1
+        did_rep = rep.get("drain_id")
+        if did_rep:
+            key = str(did_rep)
+            incident_counts[key] += 1
+            active_report_count_by_drain[key] += 1
+            if key not in latest_report_by_drain:
+                latest_report_by_drain[key] = rep
 
     now = datetime.now(timezone.utc)
     t0 = time.perf_counter()
@@ -212,6 +219,7 @@ def evaluate_all_drains_state(
         imp_score = float(drain.get("criticality_score") or 50)
         mpi_data = compute_mpi(rf["risk_score"], freq_score, cit_score, imp_score)
         task = active_task_by_drain.get(did)
+        latest_rep = latest_report_by_drain.get(did)
 
         scored_drains.append(
             {
@@ -236,6 +244,10 @@ def evaluate_all_drains_state(
                 "active_task_id": str(task["id"]) if task else None,
                 "assigned_crew": task.get("assigned_crew") if task else None,
                 "task_status": task.get("status") if task else None,
+                "active_report_count": int(active_report_count_by_drain[did]),
+                "latest_report_ticket": latest_rep.get("ticket_code") if latest_rep else None,
+                "latest_report_image_url": latest_rep.get("image_url") if latest_rep else None,
+                "latest_report_at": str(latest_rep["created_at"]) if latest_rep and latest_rep.get("created_at") else None,
                 **mpi_data,
             }
         )

@@ -171,7 +171,9 @@ export default function OfficerCommandPage() {
             {activeTab === "queue" && (
               <PriorityQueueTab
                 drains={drains}
+                reports={reports}
                 onSelectDrain={(id) => setSelectedDrainId(id)}
+                onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 onAssigned={triggerRefresh}
               />
             )}

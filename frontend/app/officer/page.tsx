@@ -8,8 +8,13 @@ import Navbar from "@/components/Navbar";
 import PriorityQueueTab from "@/components/PriorityQueueTab";
 import WardAnalyticsTab from "@/components/WardAnalyticsTab";
 import WeatherSimBar from "@/components/WeatherSimBar";
-import { fetchDrainsRisk, fetchHotspots } from "@/lib/api";
-import type { DrainRiskItem, DrainRiskKPIs, HotspotCluster } from "@/lib/types";
+import { fetchDrainsRisk, fetchHotspots, fetchReports } from "@/lib/api";
+import type {
+  DrainRiskItem,
+  DrainRiskKPIs,
+  HotspotCluster,
+  ReportItem,
+} from "@/lib/types";
 
 const OfficerGISMap = dynamic(() => import("@/components/OfficerGISMap"), {
   ssr: false,
@@ -29,7 +34,12 @@ export default function OfficerCommandPage() {
   const [kpis, setKpis] = useState<DrainRiskKPIs | null>(null);
   const [drains, setDrains] = useState<DrainRiskItem[]>([]);
   const [clusters, setClusters] = useState<HotspotCluster[]>([]);
+  const [reports, setReports] = useState<ReportItem[]>([]);
   const [selectedDrainId, setSelectedDrainId] = useState<string | null>(null);
+  const [focusLocation, setFocusLocation] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<SidebarTab>("queue");
 
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -49,12 +59,13 @@ export default function OfficerCommandPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchDrainsRisk(debouncedSim), fetchHotspots()])
-      .then(([riskRes, hotspotRes]) => {
+    Promise.all([fetchDrainsRisk(debouncedSim), fetchHotspots(), fetchReports(false)])
+      .then(([riskRes, hotspotRes, reportsRes]) => {
         if (!active) return;
         setKpis(riskRes.kpis);
         setDrains(riskRes.drains);
         setClusters(hotspotRes.clusters);
+        setReports(reportsRes.reports);
         setErrorMsg(null);
       })
       .catch((err) => {
@@ -111,7 +122,9 @@ export default function OfficerCommandPage() {
           <OfficerGISMap
             drains={drains}
             clusters={clusters}
+            reports={reports}
             selectedDrainId={selectedDrainId}
+            focusLocation={focusLocation}
             onSelectDrain={(id) => setSelectedDrainId(id)}
           />
         </div>
@@ -165,6 +178,7 @@ export default function OfficerCommandPage() {
             {activeTab === "feed" && (
               <CitizenFeedTab
                 onSelectDrain={(id) => setSelectedDrainId(id)}
+                onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 refreshSignal={refreshSignal}
               />
             )}

@@ -5,8 +5,13 @@ import { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import ReportForm from "@/components/ReportForm";
 import TicketTracker from "@/components/TicketTracker";
-import { fetchDrainsRisk, fetchHotspots } from "@/lib/api";
-import type { DrainRiskItem, HotspotCluster, ReportSubmitResponse } from "@/lib/types";
+import { fetchDrainsRisk, fetchHotspots, fetchReports } from "@/lib/api";
+import type {
+  DrainRiskItem,
+  HotspotCluster,
+  ReportItem,
+  ReportSubmitResponse,
+} from "@/lib/types";
 
 const PublicFloodMap = dynamic(() => import("@/components/PublicFloodMap"), {
   ssr: false,
@@ -23,16 +28,18 @@ export default function CitizenPortalPage() {
   const [activeTab, setActiveTab] = useState<CitizenTab>("report");
   const [drains, setDrains] = useState<DrainRiskItem[]>([]);
   const [clusters, setClusters] = useState<HotspotCluster[]>([]);
+  const [reports, setReports] = useState<ReportItem[]>([]);
   const [lastTicket, setLastTicket] = useState("");
   const [refreshSignal, setRefreshSignal] = useState(0);
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchDrainsRisk(null), fetchHotspots()])
-      .then(([riskRes, hotspotRes]) => {
+    Promise.all([fetchDrainsRisk(null), fetchHotspots(), fetchReports(false)])
+      .then(([riskRes, hotspotRes, reportsRes]) => {
         if (!active) return;
         setDrains(riskRes.drains);
         setClusters(hotspotRes.clusters);
+        setReports(reportsRes.reports);
       })
       .catch(() => {
         // Non-blocking on initial citizen form load
@@ -103,7 +110,7 @@ export default function CitizenPortalPage() {
         )}
 
         {activeTab === "map" && (
-          <PublicFloodMap drains={drains} clusters={clusters} />
+          <PublicFloodMap drains={drains} clusters={clusters} reports={reports} />
         )}
 
         {activeTab === "track" && (

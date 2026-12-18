@@ -2,11 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import L from "leaflet";
-import type { DrainRiskItem, HotspotCluster } from "@/lib/types";
+import type { DrainRiskItem, HotspotCluster, ReportItem } from "@/lib/types";
 
 interface PublicFloodMapProps {
   drains: DrainRiskItem[];
   clusters: HotspotCluster[];
+  reports?: ReportItem[];
 }
 
 const KDMC_CENTER: [number, number] = [19.2335, 73.1165];
@@ -14,6 +15,7 @@ const KDMC_CENTER: [number, number] = [19.2335, 73.1165];
 export default function PublicFloodMap({
   drains,
   clusters,
+  reports = [],
 }: PublicFloodMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -87,7 +89,26 @@ export default function PublicFloodMap({
         )
         .addTo(group);
     }
-  }, [drains, clusters]);
+
+    for (const rep of reports) {
+      if (!rep.is_valid || rep.status === "cleared") continue;
+      L.circleMarker([rep.lat, rep.lng], {
+        radius: 7.5,
+        color: "#FFFFFF",
+        weight: 2,
+        fillColor: "#7C3AED",
+        fillOpacity: 0.95,
+      })
+        .bindPopup(
+          `<div style="font-size:12px;">
+            <strong>Citizen Flood Report (${rep.ticket_code})</strong><br/>
+            Depth: <b>${rep.estimated_depth}</b> (Severity ${rep.severity}/5)<br/>
+            ${rep.ai_summary}
+          </div>`
+        )
+        .addTo(group);
+    }
+  }, [drains, clusters, reports]);
 
   return (
     <div className="space-y-3">

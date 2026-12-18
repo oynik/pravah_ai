@@ -8,11 +8,13 @@ import type { ReportItem } from "@/lib/types";
 
 interface CitizenFeedTabProps {
   onSelectDrain: (drainId: string) => void;
+  onFocusLocation?: (lat: number, lng: number) => void;
   refreshSignal: number;
 }
 
 export default function CitizenFeedTab({
   onSelectDrain,
+  onFocusLocation,
   refreshSignal,
 }: CitizenFeedTabProps) {
   const [reports, setReports] = useState<ReportItem[]>([]);
@@ -87,11 +89,10 @@ export default function CitizenFeedTab({
             <div
               key={rep.id}
               onClick={() => {
+                onFocusLocation?.(rep.lat, rep.lng);
                 if (rep.drain_id) onSelectDrain(rep.drain_id);
               }}
-              className={`rounded-xl border border-slate-200 bg-white p-3 shadow-xs ${
-                rep.drain_id ? "cursor-pointer hover:border-slate-300" : ""
-              }`}
+              className="cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-xs transition hover:border-slate-300"
             >
               <div className="flex gap-3">
                 <SafePhoto

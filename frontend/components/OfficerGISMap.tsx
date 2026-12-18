@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import type { DrainRiskItem, HotspotCluster } from "@/lib/types";
+import type { DrainRiskItem, HotspotCluster, ReportItem } from "@/lib/types";
 
 interface OfficerGISMapProps {
   drains: DrainRiskItem[];
   clusters: HotspotCluster[];
+  reports?: ReportItem[];
   selectedDrainId: string | null;
+  focusLocation?: { lat: number; lng: number } | null;
   onSelectDrain: (drainId: string) => void;
 }
 
@@ -16,7 +18,9 @@ const KDMC_CENTER: [number, number] = [19.2335, 73.1165];
 export default function OfficerGISMap({
   drains,
   clusters,
+  reports = [],
   selectedDrainId,
+  focusLocation = null,
   onSelectDrain,
 }: OfficerGISMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -24,10 +28,12 @@ export default function OfficerGISMap({
   const heatLayerRef = useRef<L.LayerGroup | null>(null);
   const hotspotLayerRef = useRef<L.LayerGroup | null>(null);
   const markerLayerRef = useRef<L.LayerGroup | null>(null);
+  const citizenLayerRef = useRef<L.LayerGroup | null>(null);
 
   const [showPins, setShowPins] = useState(true);
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [showHotspots, setShowHotspots] = useState(true);
+  const [showCitizenPins, setShowCitizenPins] = useState(true);
 
   // Keep latest callback ref so Leaflet click handlers never go stale
   const onSelectRef = useRef(onSelectDrain);
@@ -52,6 +58,7 @@ export default function OfficerGISMap({
     heatLayerRef.current = L.layerGroup().addTo(map);
     hotspotLayerRef.current = L.layerGroup().addTo(map);
     markerLayerRef.current = L.layerGroup().addTo(map);
+    citizenLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     return () => {
@@ -60,19 +67,29 @@ export default function OfficerGISMap({
       heatLayerRef.current = null;
       hotspotLayerRef.current = null;
       markerLayerRef.current = null;
+      citizenLayerRef.current = null;
     };
   }, []);
 
-  // Re-render GIS overlays whenever drains, hotspots, selection, or layer toggles update
+  // Pan & zoom smoothly when officer clicks an Unmapped/Citizen feed item
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusLocation) return;
+    map.setView([focusLocation.lat, focusLocation.lng], 16, { animate: true });
+  }, [focusLocation]);
+
+  // Re-render GIS overlays whenever drains, hotspots, reports, selection, or layer toggles update
   useEffect(() => {
     const heatGroup = heatLayerRef.current;
     const hotspotGroup = hotspotLayerRef.current;
     const markerGroup = markerLayerRef.current;
-    if (!heatGroup || !hotspotGroup || !markerGroup) return;
+    const citizenGroup = citizenLayerRef.current;
+    if (!heatGroup || !hotspotGroup || !markerGroup || !citizenGroup) return;
 
     heatGroup.clearLayers();
     hotspotGroup.clearLayers();
     markerGroup.clearLayers();
+    citizenGroup.clearLayers();
 
     if (showHeatmap) {
       for (const drain of drains) {
@@ -149,7 +166,55 @@ export default function OfficerGISMap({
         marker.addTo(markerGroup);
       }
     }
-  }, [drains, clusters, selectedDrainId, showPins, showHeatmap, showHotspots]);
+
+    if (showCitizenPins) {
+      const activeReports = reports.filter(
+        (r) => r.is_valid && r.status !== "cleared"
+      );
+      for (const rep of activeReports) {
+        const isUnmapped = rep.is_unmapped_zone || !rep.drain_id;
+        const pinColor = isUnmapped ? "#7C3AED" : "#0284C7";
+        const pin = L.circleMarker([rep.lat, rep.lng], {
+          radius: isUnmapped ? 8 : 6.5,
+          color: "#FFFFFF",
+          weight: 2,
+          fillColor: pinColor,
+          fillOpacity: 0.95,
+        });
+
+        const distLabel =
+          rep.distance_to_drain_m !== null
+            ? `${Math.round(rep.distance_to_drain_m)}m from nearest drain`
+            : "Unmapped Zone";
+
+        pin.bindTooltip(
+          `<div style="font-size:12px; max-width:240px; white-space:normal;">
+            <strong>${rep.ticket_code}</strong> • ${isUnmapped ? "Unmapped Zone Alert" : (rep.drain_code ?? "Citizen Report")}<br/>
+            Severity: <b>${rep.severity}/5</b> (${rep.estimated_depth}) • ${distLabel}<br/>
+            ${rep.ai_summary}
+          </div>`,
+          { direction: "top", offset: [0, -6] }
+        );
+
+        if (rep.drain_id) {
+          const did = rep.drain_id;
+          pin.on("click", () => {
+            onSelectRef.current(did);
+          });
+        }
+        pin.addTo(citizenGroup);
+      }
+    }
+  }, [
+    drains,
+    clusters,
+    reports,
+    selectedDrainId,
+    showPins,
+    showHeatmap,
+    showHotspots,
+    showCitizenPins,
+  ]);
 
   return (
     <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -190,6 +255,17 @@ export default function OfficerGISMap({
         >
           DBSCAN Rings ({clusters.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setShowCitizenPins((v) => !v)}
+          className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+            showCitizenPins
+              ? "bg-violet-700 text-white"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          }`}
+        >
+          Citizen Reports ({reports.filter((r) => r.is_valid && r.status !== "cleared").length})
+        </button>
       </div>
 
       {/* Bottom-Left Map Legend */}
@@ -207,8 +283,12 @@ export default function OfficerGISMap({
           Routine (&lt;55)
         </span>
         <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#7C3AED]" />
+          Unmapped Report
+        </span>
+        <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-red-700 bg-red-500/20" />
-          DBSCAN Chronic Ring
+          DBSCAN Ring
         </span>
       </div>
     </div>

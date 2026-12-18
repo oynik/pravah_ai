@@ -23,6 +23,7 @@ from app.services.mpi_engine import (
     compute_citizen_severity_score,
     compute_mpi,
 )
+from app.services.weather_service import get_live_or_cached_weather
 
 
 def test_haversine_distance_properties() -> None:
@@ -189,3 +190,53 @@ def test_risk_model_artifact_and_batch_inference() -> None:
     assert all(w["risk_score"] > d["risk_score"] for w, d in zip(wet_preds, dry_preds))
     assert wet_preds[0]["risk_score"] > wet_preds[1]["risk_score"]
     assert isinstance(wet_preds[0]["top_factor"], str) and len(wet_preds[0]["top_factor"]) > 0
+
+
+def test_offline_weather_cache_fallback(monkeypatch) -> None:
+    import asyncio
+    import httpx
+    from types import SimpleNamespace
+
+    class FailingAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, *args, **kwargs):
+            raise httpx.ConnectTimeout("Simulated venue Wi-Fi timeout")
+
+    class FakeQuery:
+        def select(self, *_args):
+            return self
+
+        def eq(self, *_args):
+            return self
+
+        def limit(self, *_args):
+            return self
+
+        def execute(self):
+            return SimpleNamespace(
+                data=[
+                    {
+                        "id": "kdmc_current",
+                        "rainfall_mm_hr": 42.5,
+                        "fetched_at": "2026-07-15T10:00:00+00:00",
+                        "payload": {"current": {"rain": 42.5}},
+                    }
+                ]
+            )
+
+    class FakeSupabase:
+        def table(self, _name: str):
+            return FakeQuery()
+
+    monkeypatch.setattr(httpx, "AsyncClient", FailingAsyncClient)
+    res = asyncio.run(get_live_or_cached_weather(FakeSupabase()))  # type: ignore[arg-type]
+    assert res["source"] == "weather_cache_fallback"
+    assert res["rainfall_mm_hr"] == 42.5

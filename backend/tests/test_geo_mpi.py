@@ -1,0 +1,191 @@
+"""Phase 2 Unit & Artifact Tests for Haversine Geo Math, DBSCAN, MPI, and RiskPredictor."""
+
+from __future__ import annotations
+
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.ml.hotspot_detector import compute_frequency_score, detect_hotspots
+from app.ml.risk_predictor import DEFAULT_MODEL_PATH, RiskPredictor
+from app.services.geo_math import (
+    compute_depression_score,
+    haversine_distance_m,
+    match_nearest_drain,
+)
+from app.services.mpi_engine import (
+    classify_mpi_tier,
+    compute_citizen_severity_score,
+    compute_mpi,
+)
+
+
+def test_haversine_distance_properties() -> None:
+    assert haversine_distance_m(19.2354, 73.1298, 19.2354, 73.1298) == 0.0
+
+    # Kalyan Station Rd Underpass -> Bail Bazar Nallah (~200 m)
+    d1 = haversine_distance_m(19.2354, 73.1298, 19.2368, 73.1286)
+    d2 = haversine_distance_m(19.2368, 73.1286, 19.2354, 73.1298)
+    assert abs(d1 - d2) < 1e-6
+    assert 150.0 < d1 < 250.0
+
+    # Kalyan Station -> Dombivli Kopar (~5.5 km)
+    far = haversine_distance_m(19.2354, 73.1298, 19.2188, 73.0795)
+    assert 5000.0 < far < 6200.0
+
+
+def test_match_nearest_drain_within_and_outside_300m() -> None:
+    drains = [
+        {"id": "d-1", "code": "KDMC-W1-001", "lat": 19.2354, "lng": 73.1298},
+        {"id": "d-2", "code": "KDMC-W3-001", "lat": 19.2188, "lng": 73.0795},
+    ]
+
+    near = match_nearest_drain(19.2362, 73.1303, drains)
+    assert near["drain_id"] == "d-1"
+    assert near["is_unmapped_zone"] is False
+    assert near["distance_to_drain_m"] <= 300.0
+    assert near["alert_label"] is None
+
+    unmapped = match_nearest_drain(19.3000, 73.2000, drains)
+    assert unmapped["drain_id"] is None
+    assert unmapped["is_unmapped_zone"] is True
+    assert unmapped["distance_to_drain_m"] > 300.0
+    assert unmapped["alert_label"] == "Unmapped Zone Alert"
+
+
+def test_depression_score_formula() -> None:
+    # Neighbor average = 14.0, drain = 11.5 -> base 2.5; underpass +2.5 -> 5.0
+    score_underpass = compute_depression_score(11.5, [13.0, 14.0, 15.0, 14.0], is_underpass=True)
+    assert score_underpass == 5.0
+
+    # Higher elevation than neighbors clamps base at 0.0
+    score_ridge = compute_depression_score(22.0, [18.0, 19.0, 20.0, 19.0], is_underpass=False)
+    assert score_ridge == 0.0
+
+
+def test_dbscan_clustering_and_frequency_bounds() -> None:
+    # 5 tight points (~30m apart) + 2 isolated points (>1 km away)
+    points = [
+        {"lat": 19.2354, "lng": 73.1298, "cause": "plastic_debris", "drain_id": "d-1"},
+        {"lat": 19.2356, "lng": 73.1299, "cause": "plastic_debris", "drain_id": "d-1"},
+        {"lat": 19.2355, "lng": 73.1297, "cause": "silt_buildup", "drain_id": "d-1"},
+        {"lat": 19.2353, "lng": 73.1300, "cause": "plastic_debris", "drain_id": "d-1"},
+        {"lat": 19.2357, "lng": 73.1296, "cause": "plastic_debris", "drain_id": "d-1"},
+        {"lat": 19.2600, "lng": 73.1600, "cause": "leaf_litter", "drain_id": "d-99"},
+        {"lat": 19.2050, "lng": 73.0700, "cause": "grate_clog", "drain_id": "d-98"},
+    ]
+    res = detect_hotspots(points)
+    assert len(res["clusters"]) == 1
+    assert res["noise_count"] == 2
+    assert res["clusters"][0]["incident_count"] == 5
+    assert res["clusters"][0]["dominant_cause"] == "plastic_debris"
+    assert res["clusters"][0]["radius_m"] <= 300.0
+    assert "d-1" in res["hotspot_drain_ids"]
+    assert "d-99" not in res["hotspot_drain_ids"]
+
+    assert compute_frequency_score(0, False) == 0.0
+    assert compute_frequency_score(3, True) == 56.0
+    assert compute_frequency_score(20, True) == 100.0
+
+
+def test_mpi_formula_bounds_and_tiers() -> None:
+    assert classify_mpi_tier(80.0)["priority_tier"] == "CRITICAL"
+    assert classify_mpi_tier(79.9)["priority_tier"] == "HIGH"
+    assert classify_mpi_tier(55.0)["priority_tier"] == "HIGH"
+    assert classify_mpi_tier(54.9)["priority_tier"] == "ROUTINE"
+
+    # 0.35*100 + 0.25*100 + 0.25*100 + 0.15*100 = 100.0
+    top = compute_mpi(120.0, 110.0, 100.0, 100.0)
+    assert top["mpi_score"] == 100.0
+    assert top["priority_tier"] == "CRITICAL"
+    assert top["map_color"] == "#DC2626"
+
+    # 0.35*80 + 0.25*60 + 0.25*80 + 0.15*60 = 28 + 15 + 20 + 9 = 72.0
+    mid = compute_mpi(80.0, 60.0, 80.0, 60.0)
+    assert mid["mpi_score"] == 72.0
+    assert mid["priority_tier"] == "HIGH"
+    assert mid["map_color"] == "#D97706"
+
+    zero = compute_mpi(-10.0, 0.0, 0.0, 0.0)
+    assert zero["mpi_score"] == 0.0
+    assert zero["priority_tier"] == "ROUTINE"
+    assert zero["map_color"] == "#059669"
+
+
+def test_citizen_severity_score_and_closed_loop_reset() -> None:
+    now = datetime(2026, 7, 15, 12, 0, tzinfo=timezone.utc)
+    last_cleaned = now - timedelta(days=30)
+
+    reports = [
+        # Spam report with severity 5 must be ignored
+        {
+            "drain_id": "d-1",
+            "is_valid": False,
+            "severity": 5,
+            "status": "rejected",
+            "created_at": (now - timedelta(hours=1)).isoformat(),
+        },
+        # Older than 24h must be ignored
+        {
+            "drain_id": "d-1",
+            "is_valid": True,
+            "severity": 5,
+            "status": "verified",
+            "created_at": (now - timedelta(hours=25)).isoformat(),
+        },
+        # Valid knee-deep report -> 4 * 20 = 80
+        {
+            "drain_id": "d-1",
+            "is_valid": True,
+            "severity": 4,
+            "status": "verified",
+            "created_at": (now - timedelta(hours=2)).isoformat(),
+        },
+    ]
+    assert compute_citizen_severity_score(reports, "d-1", last_cleaned, now=now) == 80.0
+
+    # After Mark Cleaned (last_cleaned = now - 30 min), earlier report must reset C to 0.0
+    post_clean = now - timedelta(minutes=30)
+    assert compute_citizen_severity_score(reports, "d-1", post_clean, now=now) == 0.0
+
+
+def test_risk_model_artifact_and_batch_inference() -> None:
+    assert DEFAULT_MODEL_PATH.exists(), "risk_model.pkl missing; run train_model.py"
+    size_mb = DEFAULT_MODEL_PATH.stat().st_size / (1024 * 1024)
+    assert size_mb < 3.0, f"risk_model.pkl exceeds 3 MB ({size_mb:.2f} MB)"
+
+    predictor = RiskPredictor()
+    predictor.load()
+    assert predictor.is_loaded
+
+    now = datetime(2026, 7, 15, 12, 0, tzinfo=timezone.utc)
+    sample_drains = [
+        {
+            "id": f"d-{i}",
+            "depression_score": 5.0 if i % 2 == 0 else 0.5,
+            "pipe_diameter_cm": 80 if i % 2 == 0 else 130,
+            "silt_level_pct": 70 if i % 2 == 0 else 10,
+            "last_cleaned_at": (now - timedelta(days=60 if i % 2 == 0 else 2)).isoformat(),
+        }
+        for i in range(40)
+    ]
+    past_counts = {f"d-{i}": (15 if i % 2 == 0 else 1) for i in range(40)}
+
+    # Warm-up call once, then verify <15ms CPU batch latency
+    _ = predictor.predict_batch(sample_drains, rainfall_mm_hr=50.0, past_flood_counts=past_counts, now=now)
+    t0 = time.perf_counter()
+    dry_preds = predictor.predict_batch(sample_drains, rainfall_mm_hr=0.0, past_flood_counts=past_counts, now=now)
+    wet_preds = predictor.predict_batch(sample_drains, rainfall_mm_hr=95.0, past_flood_counts=past_counts, now=now)
+    elapsed_ms = ((time.perf_counter() - t0) / 2.0) * 1000.0
+
+    assert len(wet_preds) == 40
+    assert elapsed_ms < 15.0, f"Batch inference too slow: {elapsed_ms:.2f} ms"
+    assert all(0.0 <= p["risk_score"] <= 100.0 for p in wet_preds)
+    assert all(w["risk_score"] > d["risk_score"] for w, d in zip(wet_preds, dry_preds))
+    assert wet_preds[0]["risk_score"] > wet_preds[1]["risk_score"]
+    assert isinstance(wet_preds[0]["top_factor"], str) and len(wet_preds[0]["top_factor"]) > 0

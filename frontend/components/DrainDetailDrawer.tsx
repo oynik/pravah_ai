@@ -1,0 +1,321 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { assignCrew, fetchDrainDetail } from "@/lib/api";
+import type { DrainDetailResponse, DrainRiskItem } from "@/lib/types";
+
+interface DrainDetailDrawerProps {
+  drain: DrainRiskItem | null;
+  simRainfall: number | null;
+  onClose: () => void;
+  onAssigned: () => void;
+}
+
+const CREW_OPTIONS = [
+  "Jetting Unit Alpha",
+  "Desilting Crew Bravo",
+  "Rapid Response Charlie",
+  "Kalyan East Squad",
+];
+
+function ScoreBar({
+  label,
+  weight,
+  value,
+  colorClass,
+}: {
+  label: string;
+  weight: string;
+  value: number;
+  colorClass: string;
+}) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-xs">
+        <span className="font-medium text-slate-700">
+          {label} <span className="text-slate-400">({weight})</span>
+        </span>
+        <span className="font-mono font-bold text-[#0F172A]">{value.toFixed(1)}</span>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${colorClass}`}
+          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function DrainDetailDrawer({
+  drain,
+  simRainfall,
+  onClose,
+  onAssigned,
+}: DrainDetailDrawerProps) {
+  if (!drain) return null;
+
+  return (
+    <DrainDetailDrawerContent
+      key={`${drain.id}:${simRainfall ?? "live"}`}
+      drain={drain}
+      simRainfall={simRainfall}
+      onClose={onClose}
+      onAssigned={onAssigned}
+    />
+  );
+}
+
+function DrainDetailDrawerContent({
+  drain,
+  simRainfall,
+  onClose,
+  onAssigned,
+}: {
+  drain: DrainRiskItem;
+  simRainfall: number | null;
+  onClose: () => void;
+  onAssigned: () => void;
+}) {
+  const [detail, setDetail] = useState<DrainDetailResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedCrew, setSelectedCrew] = useState(
+    drain.assigned_crew || CREW_OPTIONS[0]
+  );
+  const [assigning, setAssigning] = useState(false);
+  const [assignMsg, setAssignMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchDrainDetail(drain.id, simRainfall)
+      .then((res) => {
+        if (active) setDetail(res);
+      })
+      .catch(() => {
+        if (active) setDetail(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [drain.id, simRainfall]);
+
+  const currentDrain = detail?.drain ?? drain;
+
+  const handleAssign = async () => {
+    setAssigning(true);
+    setAssignMsg(null);
+    try {
+      const res = await assignCrew(currentDrain.id, selectedCrew);
+      setAssignMsg(res.message);
+      onAssigned();
+    } catch (err) {
+      setAssignMsg(err instanceof Error ? err.message : "Failed to assign crew");
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const tierBadge =
+    currentDrain.priority_tier === "CRITICAL"
+      ? "bg-red-100 text-[#DC2626] border-red-200"
+      : currentDrain.priority_tier === "HIGH"
+        ? "bg-amber-100 text-[#D97706] border-amber-200"
+        : "bg-emerald-100 text-[#059669] border-emerald-200";
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[1px]">
+      <div className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-slate-200 bg-white shadow-2xl">
+        {/* Header */}
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs font-bold text-slate-500">
+                {currentDrain.code}
+              </span>
+              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${tierBadge}`}>
+                {currentDrain.priority_tier} • MPI {currentDrain.mpi_score}
+              </span>
+              {currentDrain.in_hotspot && (
+                <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                  DBSCAN Hotspot
+                </span>
+              )}
+            </div>
+            <h2 className="mt-1 text-lg font-bold text-[#0F172A]">{currentDrain.name}</h2>
+            <p className="text-xs text-slate-500">{currentDrain.ward}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="space-y-5 p-5">
+          {/* AI Contributing Factor & Municipal Action */}
+          <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Primary Risk Driver (Random Forest)
+            </div>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {currentDrain.top_factor}
+            </p>
+            <div className="mt-2.5 border-t border-slate-200 pt-2.5 text-xs text-slate-600">
+              <span className="font-semibold text-[#0F172A]">Recommended Action: </span>
+              {currentDrain.recommended_action}
+            </div>
+          </div>
+
+          {/* R / F / C / I Breakdown */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">
+              Deterministic MPI Breakdown (0.35R + 0.25F + 0.25C + 0.15I)
+            </h3>
+            <div className="space-y-3">
+              <ScoreBar
+                label="R — Flood Risk (Random Forest)"
+                weight="35%"
+                value={currentDrain.risk_score}
+                colorClass="bg-rose-600"
+              />
+              <ScoreBar
+                label="F — Chronic Frequency (DBSCAN)"
+                weight="25%"
+                value={currentDrain.frequency_score}
+                colorClass="bg-amber-500"
+              />
+              <ScoreBar
+                label="C — Verified Citizen Severity (24h)"
+                weight="25%"
+                value={currentDrain.citizen_score}
+                colorClass="bg-sky-600"
+              />
+              <ScoreBar
+                label="I — Infrastructure Criticality"
+                weight="15%"
+                value={currentDrain.importance_score}
+                colorClass="bg-slate-700"
+              />
+            </div>
+          </div>
+
+          {/* Copernicus DEM & Physical Specs */}
+          <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+              <div className="text-slate-500">Elevation (DEM)</div>
+              <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
+                {currentDrain.elevation_m} m
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+              <div className="text-slate-500">Depression Score</div>
+              <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
+                {currentDrain.depression_score}
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+              <div className="text-slate-500">Pipe / Type</div>
+              <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
+                {currentDrain.pipe_diameter_cm} cm ({currentDrain.drain_type})
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+              <div className="text-slate-500">Silt Buildup</div>
+              <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
+                {currentDrain.silt_level_pct}%
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+              <div className="text-slate-500">Days Since Cleaned</div>
+              <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
+                {currentDrain.days_since_cleaned.toFixed(0)}d
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+              <div className="text-slate-500">Past Flood Logs</div>
+              <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
+                {currentDrain.past_flood_count}x
+              </div>
+            </div>
+          </div>
+
+          {/* Crew Assignment Action */}
+          <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                Dispatch Municipal Crew
+              </h3>
+              {currentDrain.assigned_crew && (
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                  {currentDrain.assigned_crew} ({currentDrain.task_status})
+                </span>
+              )}
+            </div>
+            <div className="mt-2.5 flex gap-2">
+              <select
+                value={selectedCrew}
+                onChange={(e) => setSelectedCrew(e.target.value)}
+                className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A]"
+              >
+                {CREW_OPTIONS.map((crew) => (
+                  <option key={crew} value={crew}>
+                    {crew}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={assigning}
+                onClick={handleAssign}
+                className="rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              >
+                {assigning ? "Assigning..." : "Assign Crew"}
+              </button>
+            </div>
+            {assignMsg && (
+              <p className="mt-2 text-xs font-medium text-emerald-700">{assignMsg}</p>
+            )}
+          </div>
+
+          {/* Historical & Citizen Activity */}
+          <div>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+              Recent Incident Logs ({loading ? "..." : detail?.historical_logs.length ?? 0})
+            </h3>
+            {loading ? (
+              <p className="text-xs text-slate-400">Loading historical logs...</p>
+            ) : detail && detail.historical_logs.length > 0 ? (
+              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                {detail.historical_logs.slice(0, 8).map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex items-center justify-between rounded-lg border border-slate-100 bg-[#F8FAFC] px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-semibold capitalize text-[#0F172A]">
+                        {log.cause.replace(/_/g, " ")}
+                      </span>
+                      <span className="ml-2 text-slate-400">
+                        {new Date(log.logged_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-600">
+                      {log.rainfall_mm}mm • {log.water_depth_cm}cm
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">No historical waterlogging logs for this drain.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

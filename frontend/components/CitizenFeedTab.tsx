@@ -1,0 +1,147 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { fetchReports } from "@/lib/api";
+import type { ReportItem } from "@/lib/types";
+
+interface CitizenFeedTabProps {
+  onSelectDrain: (drainId: string) => void;
+  refreshSignal: number;
+}
+
+export default function CitizenFeedTab({
+  onSelectDrain,
+  refreshSignal,
+}: CitizenFeedTabProps) {
+  const [reports, setReports] = useState<ReportItem[]>([]);
+  const [blockedSpamCount, setBlockedSpamCount] = useState(0);
+  const [includeRejected, setIncludeRejected] = useState(false);
+  const [fetchedKey, setFetchedKey] = useState<string | null>(null);
+
+  const currentKey = `${includeRejected}:${refreshSignal}`;
+  const loading = fetchedKey !== currentKey;
+
+  useEffect(() => {
+    let active = true;
+    fetchReports(includeRejected)
+      .then((res) => {
+        if (!active) return;
+        setReports(res.reports);
+        setBlockedSpamCount(res.blocked_spam_count);
+      })
+      .catch(() => {
+        if (active) setReports([]);
+      })
+      .finally(() => {
+        if (active) setFetchedKey(currentKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [includeRejected, refreshSignal, currentKey]);
+
+  return (
+    <div className="flex h-full flex-col gap-3">
+      {/* Vision AI Spam Gatekeeper Counter */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Gemini Vision Gatekeeper
+          </div>
+          <div className="mt-0.5 flex items-center gap-2">
+            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-700">
+              Blocked Spam: {blockedSpamCount}
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Verified: {reports.filter((r) => r.is_valid).length}
+            </span>
+          </div>
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
+          <input
+            type="checkbox"
+            checked={includeRejected}
+            onChange={(e) => setIncludeRejected(e.target.checked)}
+            className="rounded border-slate-300 accent-slate-900"
+          />
+          Show Blocked
+        </label>
+      </div>
+
+      {/* Feed List */}
+      <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
+        {loading ? (
+          <p className="py-8 text-center text-xs text-slate-400">
+            Loading citizen reports...
+          </p>
+        ) : reports.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+            No {includeRejected ? "" : "verified "}citizen reports submitted yet. Submit one in the{" "}
+            <span className="font-semibold text-[#0F172A]">Citizen</span> tab to see live Vision AI grading!
+          </div>
+        ) : (
+          reports.map((rep) => (
+            <div
+              key={rep.id}
+              onClick={() => {
+                if (rep.drain_id) onSelectDrain(rep.drain_id);
+              }}
+              className={`rounded-xl border border-slate-200 bg-white p-3 shadow-xs ${
+                rep.drain_id ? "cursor-pointer hover:border-slate-300" : ""
+              }`}
+            >
+              <div className="flex gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={rep.image_url}
+                  alt={rep.ticket_code}
+                  className="h-16 w-16 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-100"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-mono text-xs font-bold text-[#0F172A]">
+                      {rep.ticket_code}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        !rep.is_valid
+                          ? "bg-rose-100 text-rose-700"
+                          : rep.status === "cleared"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-sky-100 text-sky-800"
+                      }`}
+                    >
+                      {rep.status}
+                    </span>
+                  </div>
+
+                  <p className="mt-1 line-clamp-2 text-xs text-slate-700">
+                    {rep.ai_summary}
+                  </p>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                    {rep.is_valid ? (
+                      <>
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
+                          Depth: {rep.estimated_depth} ({rep.severity}/5)
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
+                          {rep.drain_code || "Unmapped Zone Alert"}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700">
+                        Spam Filtered ({rep.detected_cause})
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

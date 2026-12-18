@@ -1,16 +1,114 @@
-import Navbar from "@/components/Navbar";
+"use client";
 
-export default function CitizenPlaceholderPage() {
+import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
+import Navbar from "@/components/Navbar";
+import ReportForm from "@/components/ReportForm";
+import TicketTracker from "@/components/TicketTracker";
+import { fetchDrainsRisk, fetchHotspots } from "@/lib/api";
+import type { DrainRiskItem, HotspotCluster, ReportSubmitResponse } from "@/lib/types";
+
+const PublicFloodMap = dynamic(() => import("@/components/PublicFloodMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[420px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-xs text-slate-500">
+      Loading commuter safety map...
+    </div>
+  ),
+});
+
+type CitizenTab = "report" | "map" | "track";
+
+export default function CitizenPortalPage() {
+  const [activeTab, setActiveTab] = useState<CitizenTab>("report");
+  const [drains, setDrains] = useState<DrainRiskItem[]>([]);
+  const [clusters, setClusters] = useState<HotspotCluster[]>([]);
+  const [lastTicket, setLastTicket] = useState("");
+  const [refreshSignal, setRefreshSignal] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchDrainsRisk(null), fetchHotspots()])
+      .then(([riskRes, hotspotRes]) => {
+        if (!active) return;
+        setDrains(riskRes.drains);
+        setClusters(hotspotRes.clusters);
+      })
+      .catch(() => {
+        // Non-blocking on initial citizen form load
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshSignal]);
+
+  const handleSubmitted = (res: ReportSubmitResponse) => {
+    setLastTicket(res.ticket_code);
+    setRefreshSignal((n) => n + 1);
+  };
+
+  const handleTrackTicket = (ticketCode: string) => {
+    setLastTicket(ticketCode);
+    setActiveTab("track");
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       <Navbar />
-      <main className="mx-auto max-w-2xl px-4 py-12">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h1 className="text-lg font-bold">Citizen Portal (Phase 5)</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Geotagged flood reporting, commuter flood safety map, and ticket progress tracking will be built in Phase 5.
-          </p>
+
+      <main className="mx-auto max-w-2xl space-y-4 px-4 py-5">
+        {/* Mobile-First 3-Tab Switcher */}
+        <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setActiveTab("report")}
+            className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
+              activeTab === "report"
+                ? "bg-[#0F172A] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Report Issue
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("map")}
+            className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
+              activeTab === "map"
+                ? "bg-[#0F172A] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Flood Map
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("track")}
+            className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
+              activeTab === "track"
+                ? "bg-[#0F172A] text-white shadow-xs"
+                : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Track Report
+          </button>
         </div>
+
+        {activeTab === "report" && (
+          <ReportForm
+            drains={drains}
+            onSubmitted={handleSubmitted}
+            onTrackTicket={handleTrackTicket}
+          />
+        )}
+
+        {activeTab === "map" && (
+          <PublicFloodMap drains={drains} clusters={clusters} />
+        )}
+
+        {activeTab === "track" && (
+          <TicketTracker key={lastTicket} initialTicket={lastTicket} />
+        )}
       </main>
     </div>
   );

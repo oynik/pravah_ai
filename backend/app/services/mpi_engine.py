@@ -4,6 +4,8 @@ citizen severity scoring, and closed-loop reset helpers.
 
 from __future__ import annotations
 
+import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -113,4 +115,136 @@ def compute_mpi(
         "citizen_score": round(c, 1),
         "importance_score": round(i, 1),
         **tier_info,
+    }
+
+
+def evaluate_all_drains_state(
+    supabase: Any,
+    rainfall_mm_hr: float,
+    risk_predictor: Any,
+    detect_hotspots_fn: Any,
+    compute_frequency_fn: Any,
+) -> dict[str, Any]:
+    """Shared pipeline: fetches drains, historical_logs, active citizen_reports, and active tasks,
+    runs DBSCAN + Random Forest (<15ms) + deterministic MPI, and returns unified scored state.
+    """
+    drains_res = supabase.table("drains").select("*").order("code").execute()
+    drains = drains_res.data or []
+
+    logs_res = supabase.table("historical_logs").select("id, drain_id, lat, lng, cause").execute()
+    hist_logs = logs_res.data or []
+
+    reports_res = (
+        supabase.table("citizen_reports")
+        .select("*")
+        .eq("is_valid", True)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    valid_reports = reports_res.data or []
+
+    tasks_res = (
+        supabase.table("maintenance_tasks")
+        .select("*")
+        .neq("status", "resolved")
+        .order("created_at", desc=True)
+        .execute()
+    )
+    active_tasks = tasks_res.data or []
+
+    # Map latest active task per drain_id
+    active_task_by_drain: dict[str, dict[str, Any]] = {}
+    for task in active_tasks:
+        did = str(task.get("drain_id"))
+        if did not in active_task_by_drain:
+            active_task_by_drain[did] = task
+
+    # Combine historical logs + verified non-cleared reports for live DBSCAN
+    active_verified_reports = [r for r in valid_reports if r.get("status") != "cleared"]
+    combined_points = [
+        {
+            "lat": l["lat"],
+            "lng": l["lng"],
+            "cause": l.get("cause"),
+            "drain_id": l.get("drain_id"),
+        }
+        for l in hist_logs
+    ] + [
+        {
+            "lat": r["lat"],
+            "lng": r["lng"],
+            "cause": r.get("detected_cause"),
+            "drain_id": r.get("drain_id"),
+        }
+        for r in active_verified_reports
+    ]
+
+    hotspot_res = detect_hotspots_fn(combined_points, drains)
+    hotspot_drain_ids: set[str] = hotspot_res["hotspot_drain_ids"]
+
+    # Historical + verified active report incident counts per drain
+    incident_counts: Counter[str] = Counter(str(l["drain_id"]) for l in hist_logs if l.get("drain_id"))
+    for rep in active_verified_reports:
+        if rep.get("drain_id"):
+            incident_counts[str(rep["drain_id"])] += 1
+
+    now = datetime.now(timezone.utc)
+    t0 = time.perf_counter()
+    rf_predictions = risk_predictor.predict_batch(
+        drains=drains,
+        rainfall_mm_hr=rainfall_mm_hr,
+        past_flood_counts=dict(incident_counts),
+        now=now,
+    )
+    inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    scored_drains: list[dict[str, Any]] = []
+    for drain, rf in zip(drains, rf_predictions):
+        did = str(drain["id"])
+        in_hotspot = did in hotspot_drain_ids
+        freq_score = compute_frequency_fn(incident_counts[did], in_hotspot)
+        cit_score = compute_citizen_severity_score(
+            reports=valid_reports,
+            drain_id=did,
+            last_cleaned_at=drain["last_cleaned_at"],
+            now=now,
+        )
+        imp_score = float(drain.get("criticality_score") or 50)
+        mpi_data = compute_mpi(rf["risk_score"], freq_score, cit_score, imp_score)
+        task = active_task_by_drain.get(did)
+
+        scored_drains.append(
+            {
+                "id": did,
+                "code": drain["code"],
+                "name": drain["name"],
+                "ward": drain["ward"],
+                "lat": float(drain["lat"]),
+                "lng": float(drain["lng"]),
+                "elevation_m": float(drain["elevation_m"]),
+                "depression_score": float(drain["depression_score"]),
+                "is_underpass": bool(drain["is_underpass"]),
+                "pipe_diameter_cm": int(drain["pipe_diameter_cm"]),
+                "drain_type": drain["drain_type"],
+                "silt_level_pct": int(drain["silt_level_pct"]),
+                "criticality_score": int(drain["criticality_score"]),
+                "last_cleaned_at": str(drain["last_cleaned_at"]),
+                "days_since_cleaned": rf["days_since_cleaned"],
+                "past_flood_count": rf["past_flood_count"],
+                "in_hotspot": in_hotspot,
+                "top_factor": rf["top_factor"],
+                "active_task_id": str(task["id"]) if task else None,
+                "assigned_crew": task.get("assigned_crew") if task else None,
+                "task_status": task.get("status") if task else None,
+                **mpi_data,
+            }
+        )
+
+    scored_drains.sort(key=lambda d: d["mpi_score"], reverse=True)
+    return {
+        "scored_drains": scored_drains,
+        "hotspot_res": hotspot_res,
+        "hist_logs": hist_logs,
+        "valid_reports": valid_reports,
+        "inference_ms": inference_ms,
     }

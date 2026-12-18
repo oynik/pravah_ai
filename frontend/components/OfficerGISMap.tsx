@@ -2,7 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
+import { formatISTDateTime } from "@/lib/format";
 import type { DrainRiskItem, HotspotCluster, ReportItem } from "@/lib/types";
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 interface OfficerGISMapProps {
   drains: DrainRiskItem[];
@@ -187,13 +196,33 @@ export default function OfficerGISMap({
             ? `${Math.round(rep.distance_to_drain_m)}m from nearest drain`
             : "Unmapped Zone";
 
+        const timeLabel = escapeHtml(formatISTDateTime(rep.created_at));
+        const safeTicket = escapeHtml(rep.ticket_code);
+        const safeSummary = escapeHtml(rep.ai_summary);
+        const safeZone = escapeHtml(
+          isUnmapped ? "Unmapped Zone Alert" : (rep.drain_code ?? "Citizen Report")
+        );
+
         pin.bindTooltip(
-          `<div style="font-size:12px; max-width:240px; white-space:normal;">
-            <strong>${rep.ticket_code}</strong> • ${isUnmapped ? "Unmapped Zone Alert" : (rep.drain_code ?? "Citizen Report")}<br/>
-            Severity: <b>${rep.severity}/5</b> (${rep.estimated_depth}) • ${distLabel}<br/>
-            ${rep.ai_summary}
+          `<div style="font-size:11px;">
+            <strong>${safeTicket}</strong> • ${safeZone}<br/>
+            ${timeLabel} • Click pin to view photo
           </div>`,
           { direction: "top", offset: [0, -6] }
+        );
+
+        pin.bindPopup(
+          `<div style="width:240px; font-size:12px; line-height:1.35;">
+            <img src="${escapeHtml(rep.image_url)}" alt="${safeTicket}" style="width:100%; height:130px; object-fit:cover; border-radius:8px; margin-bottom:6px; border:1px solid #E2E8F0;" />
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <strong style="font-family:monospace; color:#0F172A;">${safeTicket}</strong>
+              <span style="font-size:10px; font-weight:700; color:#7C3AED;">${safeZone}</span>
+            </div>
+            <div style="font-size:11px; color:#64748B; margin-top:2px;">${timeLabel}</div>
+            <div style="margin-top:4px; font-weight:600;">Severity: ${rep.severity}/5 (${escapeHtml(rep.estimated_depth)}) • ${distLabel}</div>
+            <div style="margin-top:3px; color:#334155;">${safeSummary}</div>
+          </div>`,
+          { maxWidth: 265 }
         );
 
         if (rep.drain_id) {

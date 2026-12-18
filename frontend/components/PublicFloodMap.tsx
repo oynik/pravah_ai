@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { formatISTDateTime } from "@/lib/format";
 import type { DrainRiskItem, HotspotCluster, ReportItem } from "@/lib/types";
 
 interface PublicFloodMapProps {
@@ -100,11 +101,14 @@ export default function PublicFloodMap({
         fillOpacity: 0.95,
       })
         .bindPopup(
-          `<div style="font-size:12px;">
-            <strong>Citizen Flood Report (${rep.ticket_code})</strong><br/>
+          `<div style="width:230px; font-size:12px; line-height:1.35;">
+            <img src="${rep.image_url}" alt="${rep.ticket_code}" style="width:100%; height:120px; object-fit:cover; border-radius:8px; margin-bottom:6px;" />
+            <strong>${rep.ticket_code}</strong><br/>
+            <span style="font-size:11px; color:#64748B;">${formatISTDateTime(rep.created_at)}</span><br/>
             Depth: <b>${rep.estimated_depth}</b> (Severity ${rep.severity}/5)<br/>
             ${rep.ai_summary}
-          </div>`
+          </div>`,
+          { maxWidth: 255 }
         )
         .addTo(group);
     }

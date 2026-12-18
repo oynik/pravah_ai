@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import SafePhoto from "@/components/SafePhoto";
-import { assignCrew } from "@/lib/api";
+import { assignCrew, assignCrewToReport } from "@/lib/api";
 import { formatISTDateTime } from "@/lib/format";
 import type { DrainRiskItem, PriorityTier, ReportItem } from "@/lib/types";
 
@@ -31,6 +31,7 @@ export default function PriorityQueueTab({
   const [tierFilter, setTierFilter] = useState<"ALL" | PriorityTier>("ALL");
   const [search, setSearch] = useState("");
   const [crewByDrain, setCrewByDrain] = useState<Record<string, string>>({});
+  const [crewByReport, setCrewByReport] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -71,6 +72,21 @@ export default function PriorityQueueTab({
       onAssigned();
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Failed to assign crew");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleAssignUnmapped = async (rep: ReportItem) => {
+    const crew = crewByReport[rep.id] || CREWS[0];
+    setBusyId(rep.id);
+    setToast(null);
+    try {
+      const res = await assignCrewToReport(rep.id, crew);
+      setToast(res.message);
+      onAssigned();
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Failed to map & assign crew");
     } finally {
       setBusyId(null);
     }
@@ -120,44 +136,81 @@ export default function PriorityQueueTab({
                 Unmapped Citizen Alerts ({unmappedActiveReports.length})
               </span>
               <span className="text-[10px] font-medium text-violet-700">
-                &gt;300m from drains • Tap to locate
+                &gt;300m • Tap to locate or assign
               </span>
             </div>
-            {unmappedActiveReports.slice(0, 4).map((rep) => (
-              <div
-                key={rep.id}
-                onClick={() => onFocusLocation?.(rep.lat, rep.lng)}
-                className="flex cursor-pointer gap-2.5 rounded-lg border border-violet-200 bg-white p-2 shadow-xs transition hover:border-violet-400"
-              >
-                <SafePhoto
-                  src={rep.image_url}
-                  alt={rep.ticket_code}
-                  className="h-14 w-14 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
-                  fallbackText="No img"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono text-[11px] font-bold text-[#0F172A]">
-                      {rep.ticket_code}
-                    </span>
-                    <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">
-                      Sev {rep.severity}/5 • {rep.estimated_depth}
-                    </span>
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-0.5">
+              {unmappedActiveReports.map((rep) => {
+                const selectedUnmappedCrew = crewByReport[rep.id] || CREWS[0];
+                return (
+                  <div
+                    key={rep.id}
+                    onClick={() => onFocusLocation?.(rep.lat, rep.lng)}
+                    className="cursor-pointer rounded-lg border border-violet-200 bg-white p-2 shadow-xs transition hover:border-violet-400"
+                  >
+                    <div className="flex gap-2.5">
+                      <SafePhoto
+                        src={rep.image_url}
+                        alt={rep.ticket_code}
+                        className="h-14 w-14 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
+                        fallbackText="No img"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono text-[11px] font-bold text-[#0F172A]">
+                            {rep.ticket_code}
+                          </span>
+                          <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">
+                            Sev {rep.severity}/5 • {rep.estimated_depth}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-700">
+                          {rep.ai_summary}
+                        </p>
+                        <div className="mt-0.5 flex items-center justify-between text-[10px] text-slate-500">
+                          <span>
+                            {rep.distance_to_drain_m !== null
+                              ? `${Math.round(rep.distance_to_drain_m)}m away`
+                              : "Unmapped"}
+                          </span>
+                          <span>{formatISTDateTime(rep.created_at)}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      className="mt-2 flex items-center gap-1.5 border-t border-violet-100 pt-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <select
+                        value={selectedUnmappedCrew}
+                        onChange={(e) =>
+                          setCrewByReport((prev) => ({
+                            ...prev,
+                            [rep.id]: e.target.value,
+                          }))
+                        }
+                        className="flex-1 rounded-md border border-slate-200 bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#0F172A]"
+                      >
+                        {CREWS.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busyId === rep.id}
+                        onClick={() => handleAssignUnmapped(rep)}
+                        className="rounded-md bg-violet-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-800 disabled:opacity-50"
+                      >
+                        {busyId === rep.id ? "..." : "Map & Assign"}
+                      </button>
+                    </div>
                   </div>
-                  <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-700">
-                    {rep.ai_summary}
-                  </p>
-                  <div className="mt-0.5 flex items-center justify-between text-[10px] text-slate-500">
-                    <span>
-                      {rep.distance_to_drain_m !== null
-                        ? `${Math.round(rep.distance_to_drain_m)}m away`
-                        : "Unmapped"}
-                    </span>
-                    <span>{formatISTDateTime(rep.created_at)}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+                );
+              })}
+            </div>
           </div>
         )}
 

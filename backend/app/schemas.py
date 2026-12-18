@@ -167,6 +167,11 @@ class MaintenanceAssignRequest(BaseModel):
     assigned_crew: str = Field(min_length=2, max_length=120)
 
 
+class MaintenanceAssignReportRequest(BaseModel):
+    report_id: str
+    assigned_crew: str = Field(min_length=2, max_length=120)
+
+
 class MaintenancePriorityItem(BaseModel):
     drain: DrainRiskItem
     required_equipment: str

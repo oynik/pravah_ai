@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 
 from app.db import get_supabase
@@ -14,11 +16,17 @@ from app.ml.risk_predictor import risk_predictor
 from app.ml.vision_gatekeeper import vision_gatekeeper
 from app.schemas import (
     DrainRiskItem,
+    MaintenanceAssignReportRequest,
     MaintenanceAssignRequest,
     MaintenancePrioritiesResponse,
     MaintenancePriorityItem,
     MaintenanceResolveResponse,
     MaintenanceTaskResponse,
+)
+from app.services.geo_math import (
+    compute_depression_score,
+    haversine_distance_m,
+    match_nearest_drain,
 )
 from app.services.mpi_engine import evaluate_all_drains_state
 from app.services.weather_service import get_live_or_cached_weather
@@ -168,6 +176,150 @@ async def assign_crew(payload: MaintenanceAssignRequest) -> MaintenanceTaskRespo
         task=task_row,
         message=f"Assigned {payload.assigned_crew.strip()} to drain {drain_rows[0]['code']}.",
     )
+
+
+async def _fetch_point_dem(lat: float, lng: float) -> tuple[float, float]:
+    """Fetch Copernicus DEM 90m elevation + depression score for a newly reported spot."""
+    coords = [
+        (lat, lng),
+        (lat + 0.00135, lng),
+        (lat - 0.00135, lng),
+        (lat, lng + 0.00143),
+        (lat, lng - 0.00143),
+    ]
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.get(
+                "https://api.open-meteo.com/v1/elevation",
+                params={
+                    "latitude": ",".join(f"{x:.6f}" for x, _ in coords),
+                    "longitude": ",".join(f"{y:.6f}" for _, y in coords),
+                },
+            )
+            resp.raise_for_status()
+            elevs = resp.json().get("elevation") or []
+            if len(elevs) == 5 and all(e is not None for e in elevs):
+                center = float(elevs[0])
+                neighbors = [float(e) for e in elevs[1:]]
+                return round(center, 2), compute_depression_score(center, neighbors, is_underpass=False)
+    except Exception:
+        pass
+    return 10.0, 1.5
+
+
+@router.post("/assign-report", response_model=MaintenanceTaskResponse)
+async def assign_crew_to_unmapped_report(
+    payload: MaintenanceAssignReportRequest,
+) -> MaintenanceTaskResponse:
+    """Register an unmapped citizen report zone as a tracked drain (or snap to an existing
+    nearby drain), link all active unmapped reports within 300m, and dispatch the crew.
+    """
+    supabase = get_supabase()
+    rep_rows = (
+        supabase.table("citizen_reports")
+        .select("*")
+        .eq("id", payload.report_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    if not rep_rows:
+        raise HTTPException(status_code=404, detail=f"Citizen report {payload.report_id} not found")
+    rep = rep_rows[0]
+    if not rep.get("is_valid"):
+        raise HTTPException(status_code=400, detail="Cannot dispatch crew to a rejected spam report")
+
+    rep_lat = float(rep["lat"])
+    rep_lng = float(rep["lng"])
+
+    drains = supabase.table("drains").select("*").execute().data or []
+    target_drain_id = str(rep["drain_id"]) if rep.get("drain_id") else None
+
+    if not target_drain_id:
+        match = match_nearest_drain(rep_lat, rep_lng, drains, max_distance_m=300.0)
+        if match["drain_id"]:
+            target_drain_id = str(match["drain_id"])
+
+    created_new = False
+    if not target_drain_id:
+        # Infer nearest drain's ward so Ward Analytics keeps clean KDMC ward groupings
+        nearest_ward = "Ward A - Kalyan West"
+        if drains:
+            closest = min(
+                drains,
+                key=lambda d: haversine_distance_m(rep_lat, rep_lng, float(d["lat"]), float(d["lng"])),
+            )
+            nearest_ward = closest["ward"]
+
+        elev_m, dep_score = await _fetch_point_dem(rep_lat, rep_lng)
+        new_code = f"KDMC-USR-{secrets.token_hex(2).upper()}"
+        inserted_drain = (
+            supabase.table("drains")
+            .insert(
+                {
+                    "code": new_code,
+                    "name": f"Citizen Alert Spot ({rep['ticket_code']})",
+                    "ward": nearest_ward,
+                    "lat": rep_lat,
+                    "lng": rep_lng,
+                    "elevation_m": elev_m,
+                    "depression_score": dep_score,
+                    "is_underpass": False,
+                    "pipe_diameter_cm": 85,
+                    "drain_type": "grate",
+                    "silt_level_pct": 65,
+                    "criticality_score": 75,
+                    "last_cleaned_at": (datetime.now(timezone.utc) - timedelta(days=45)).isoformat(),
+                }
+            )
+            .execute()
+            .data
+        )
+        if not inserted_drain:
+            raise HTTPException(status_code=500, detail="Failed to register drain for unmapped spot")
+        target_drain_id = str(inserted_drain[0]["id"])
+        created_new = True
+
+    # Snap this report and any other active unmapped reports within 300m to target_drain_id
+    unmapped_rows = (
+        supabase.table("citizen_reports")
+        .select("id, lat, lng")
+        .eq("is_valid", True)
+        .is_("drain_id", "null")
+        .neq("status", "cleared")
+        .execute()
+        .data
+        or []
+    )
+    target_drain_row = (
+        supabase.table("drains").select("lat, lng, code").eq("id", target_drain_id).limit(1).execute().data[0]
+    )
+    t_lat = float(target_drain_row["lat"])
+    t_lng = float(target_drain_row["lng"])
+
+    for u in unmapped_rows:
+        dist = round(haversine_distance_m(float(u["lat"]), float(u["lng"]), t_lat, t_lng), 2)
+        if u["id"] == payload.report_id or dist <= 300.0:
+            supabase.table("citizen_reports").update(
+                {
+                    "drain_id": target_drain_id,
+                    "distance_to_drain_m": dist,
+                    "is_unmapped_zone": False,
+                }
+            ).eq("id", u["id"]).execute()
+
+    res = await assign_crew(
+        MaintenanceAssignRequest(
+            drain_id=target_drain_id,
+            assigned_crew=payload.assigned_crew,
+        )
+    )
+    if created_new:
+        return MaintenanceTaskResponse(
+            task=res.task,
+            message=f"Mapped new drain {target_drain_row['code']} & assigned {payload.assigned_crew.strip()}.",
+        )
+    return res
 
 
 @router.patch("/{task_id}/start", response_model=MaintenanceTaskResponse)

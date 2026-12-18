@@ -167,6 +167,17 @@ export function assignCrew(
   });
 }
 
+export function assignCrewToReport(
+  reportId: string,
+  assignedCrew: string
+): Promise<MaintenanceTaskResponse> {
+  return requestJson<MaintenanceTaskResponse>("/api/maintenance/assign-report", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ report_id: reportId, assigned_crew: assignedCrew }),
+  });
+}
+
 export function startMaintenanceTask(taskId: string): Promise<MaintenanceTaskResponse> {
   return requestJson<MaintenanceTaskResponse>(
     `/api/maintenance/${encodeURIComponent(taskId)}/start`,

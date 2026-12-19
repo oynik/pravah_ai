@@ -125,8 +125,8 @@ function DrainDetailDrawerContent({
         : "bg-emerald-100 text-[#059669] border-emerald-200";
 
   return (
-    <div className="pointer-events-none fixed inset-y-0 right-0 top-0 z-40 flex w-full justify-end sm:top-[68px]">
-      <div className="pointer-events-auto flex h-full w-full max-w-lg flex-col overflow-y-auto border-l-2 border-[#0284C7] bg-white shadow-2xl">
+    <div className="pointer-events-none fixed inset-y-0 right-0 top-0 z-40 flex w-full justify-end sm:top-[65px]">
+      <div className="pointer-events-auto flex h-full w-full max-w-xl flex-col overflow-y-auto border-l-2 border-[#0284C7] bg-white shadow-2xl">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-sky-200 bg-[#0B2545] px-5 py-4 text-white">
           <div className="min-w-0 flex-1">

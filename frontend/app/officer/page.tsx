@@ -160,6 +160,8 @@ export default function OfficerCommandPage() {
     [drains, selectedDrainId]
   );
 
+  const isInspecting = Boolean(selectedDrain || inspectedEntity);
+
   const effectiveRainfall =
     debouncedSim ?? kpis?.effective_rainfall_mm_hr ?? kpis?.live_rainfall_mm_hr ?? 0;
 
@@ -269,8 +271,15 @@ export default function OfficerCommandPage() {
           />
         </div>
 
-        {/* Right: Structured Branching Hierarchy Hub */}
-        <aside className="flex flex-col gap-3 rounded-2xl border border-sky-200 bg-white p-4 shadow-sm lg:col-span-6 xl:col-span-5">
+        {/* Right: Structured Branching Hierarchy Hub (blurred & inactive while inspecting) */}
+        <aside
+          aria-hidden={isInspecting}
+          className={`flex flex-col gap-3 rounded-2xl border border-sky-200 bg-white p-4 shadow-sm transition-all duration-200 lg:col-span-6 xl:col-span-5 ${
+            isInspecting
+              ? "pointer-events-none select-none opacity-35 blur-[4px]"
+              : ""
+          }`}
+        >
           {/* Architecture Header & Global Filter */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-100 pb-3">
             <div>

@@ -116,10 +116,10 @@ export default function PublicFloodMap({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(11,37,69,0.03)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-[#0F172A]">
+            <h2 className="text-sm font-bold text-[#0B2545]">
               KDMC Commuter Flood Safety Map
             </h2>
             <p className="text-xs text-slate-500">
@@ -143,8 +143,8 @@ export default function PublicFloodMap({
         </div>
       </div>
 
-      <div className="h-[420px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div ref={containerRef} className="h-full w-full" />
+      <div className="h-[440px] w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-2 shadow-[0_2px_12px_rgba(11,37,69,0.03)]">
+        <div ref={containerRef} className="h-full w-full overflow-hidden rounded-xl" />
       </div>
     </div>
   );

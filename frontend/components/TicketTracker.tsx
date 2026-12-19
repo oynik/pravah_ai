@@ -80,19 +80,19 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
     <div className="space-y-4">
       <form
         onSubmit={handleLookup}
-        className="flex flex-col gap-2 rounded-2xl border border-sky-200 bg-white p-4 shadow-xs sm:flex-row"
+        className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(11,37,69,0.03)] sm:flex-row"
       >
         <input
           type="text"
           value={ticketInput}
           onChange={(e) => setTicketInput(e.target.value)}
           placeholder="Enter Ticket Code (e.g. PRV-2026-4812AB)"
-          className="min-h-[44px] flex-1 rounded-xl border border-sky-200 bg-[#F4F8FC] px-3.5 py-2 font-mono text-xs uppercase text-[#0B2545] placeholder:normal-case"
+          className="min-h-[44px] flex-1 rounded-full border border-slate-200 bg-[#F8FBFF] px-4 py-2 font-mono text-xs uppercase text-[#0B2545] placeholder:normal-case focus:border-[#0284C7] focus:outline-none"
         />
         <button
           type="submit"
           disabled={loading}
-          className="min-h-[44px] rounded-xl bg-[#0B2545] px-5 py-2 text-xs font-bold text-white hover:bg-[#0284C7] disabled:opacity-50"
+          className="min-h-[44px] rounded-full bg-[#0B2545] px-5 py-2 text-xs font-bold text-white hover:bg-[#0284C7] disabled:opacity-50"
         >
           {loading ? "Checking..." : "Track Status"}
         </button>
@@ -105,10 +105,10 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
       )}
 
       {rep && (
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+        <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(11,37,69,0.03)] sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-mono text-sm font-bold text-[#0F172A]">
+              <span className="font-mono text-sm font-bold text-[#0B2545]">
                 {rep.ticket_code}
               </span>
               <p className="text-xs text-slate-500">

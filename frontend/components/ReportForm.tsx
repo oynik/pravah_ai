@@ -102,7 +102,7 @@ export default function ReportForm({
     <div className="space-y-4">
       <form
         onSubmit={handleSubmit}
-        className="space-y-4 rounded-2xl border border-sky-200 bg-white p-4 shadow-xs sm:p-5"
+        className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(11,37,69,0.03)] sm:p-5"
       >
         <div>
           <h2 className="text-base font-bold text-[#0B2545]">
@@ -289,7 +289,7 @@ export default function ReportForm({
             <button
               type="button"
               onClick={() => onTrackTicket(result.ticket_code)}
-              className="min-h-[40px] rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="min-h-[40px] rounded-full bg-[#0B2545] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0284C7]"
             >
               Track Ticket {result.ticket_code} →
             </button>

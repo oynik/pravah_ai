@@ -6,6 +6,7 @@ import SafePhoto from "@/components/SafePhoto";
 import { assignCollective } from "@/lib/api";
 import { KDMC_CREWS } from "@/lib/crews";
 import { formatISTDateTime } from "@/lib/format";
+import { broadcastLiveSync } from "@/lib/liveSync";
 import type { CollectiveClusterItem } from "@/lib/types";
 
 interface CollectivesBoxProps {
@@ -56,6 +57,7 @@ export default function CollectivesBox({
         crew
       );
       setToast(res.message);
+      broadcastLiveSync("crew_assigned", { label: crew });
       onDispatched(res.message);
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Failed to dispatch");

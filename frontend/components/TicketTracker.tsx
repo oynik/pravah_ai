@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import SafePhoto from "@/components/SafePhoto";
 import { fetchTicketStatus } from "@/lib/api";
 import { formatISTDateTime } from "@/lib/format";
+import { subscribeLiveSync } from "@/lib/liveSync";
 import type { ReportTicketResponse } from "@/lib/types";
 
 interface TicketTrackerProps {
@@ -17,7 +18,8 @@ const TIMELINE_STEPS = [
 ];
 
 function getStepIndex(status: string, taskStatus: string | null): number {
-  if (status === "cleared" || taskStatus === "resolved") return 2;
+  if (status === "cleared") return 2;
+  if (status === "verified") return 0;
   if (
     status === "assigned" ||
     status === "in_progress" ||
@@ -31,30 +33,65 @@ function getStepIndex(status: string, taskStatus: string | null): number {
 
 export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps) {
   const [ticketInput, setTicketInput] = useState(initialTicket);
+  const [activeTicket, setActiveTicket] = useState(initialTicket.trim().toUpperCase());
   const [data, setData] = useState<ReportTicketResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Live auto-sync for currently tracked ticket (every 3s + BroadcastChannel + focus)
   useEffect(() => {
-    if (!initialTicket) return;
+    if (!activeTicket) return;
     let active = true;
-    fetchTicketStatus(initialTicket)
-      .then((res) => {
-        if (active) {
-          setData(res);
+
+    const refreshTicket = (announceTransition = true) => {
+      fetchTicketStatus(activeTicket)
+        .then((res) => {
+          if (!active) return;
+          setData((prev) => {
+            if (announceTransition && prev && prev.report.ticket_code === res.report.ticket_code) {
+              const oldStatus = prev.report.status;
+              const newStatus = res.report.status;
+              if (oldStatus !== newStatus) {
+                if (newStatus === "assigned") {
+                  setLiveNotice(
+                    `Crew assigned: ${res.assigned_crew || "KDMC Field Team"} is dispatched!`
+                  );
+                } else if (newStatus === "in_progress") {
+                  setLiveNotice("Field crew has started work at your location.");
+                } else if (newStatus === "cleared") {
+                  setLiveNotice("Issue cleared! Worker cleanup photo verified by AI.");
+                }
+              }
+            }
+            return res;
+          });
           setErrorMsg(null);
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setData(null);
-          setErrorMsg(err instanceof Error ? err.message : "Ticket not found");
-        }
-      });
+        })
+        .catch((err) => {
+          if (!active) return;
+          setData((prev) => {
+            if (!prev) {
+              setErrorMsg(err instanceof Error ? err.message : "Ticket not found");
+            }
+            return prev;
+          });
+        });
+    };
+
+    refreshTicket(false);
+    const interval = setInterval(() => refreshTicket(true), 3000);
+    const unsub = subscribeLiveSync(() => refreshTicket(true));
+    const onFocus = () => refreshTicket(true);
+    window.addEventListener("focus", onFocus);
+
     return () => {
       active = false;
+      clearInterval(interval);
+      unsub();
+      window.removeEventListener("focus", onFocus);
     };
-  }, [initialTicket]);
+  }, [activeTicket]);
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,6 +99,8 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
     if (!clean) return;
     setLoading(true);
     setErrorMsg(null);
+    setLiveNotice(null);
+    setActiveTicket(clean);
     try {
       const res = await fetchTicketStatus(clean);
       setData(res);
@@ -98,6 +137,19 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
         </button>
       </form>
 
+      {liveNotice && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900 shadow-2xs">
+          <span>🔔 {liveNotice}</span>
+          <button
+            type="button"
+            onClick={() => setLiveNotice(null)}
+            className="text-[11px] font-semibold text-emerald-700 hover:underline"
+          >
+            OK
+          </button>
+        </div>
+      )}
+
       {errorMsg && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
           {errorMsg}
@@ -108,10 +160,18 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
         <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_12px_rgba(11,37,69,0.03)] sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-mono text-sm font-bold text-[#0B2545]">
-                {rep.ticket_code}
-              </span>
-              <p className="text-xs text-slate-500">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm font-bold text-[#0B2545]">
+                  {rep.ticket_code}
+                </span>
+                {rep.is_valid && rep.status !== "cleared" && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                    Auto-updating live
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
                 {rep.drain_code
                   ? `${rep.drain_code} — ${rep.drain_name}`
                   : rep.is_unmapped_zone
@@ -127,10 +187,12 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
                   ? "bg-emerald-100 text-[#059669]"
                   : rep.status === "rejected"
                     ? "bg-rose-100 text-[#DC2626]"
-                    : "bg-sky-100 text-sky-800"
+                    : rep.status === "assigned" || rep.status === "in_progress"
+                      ? "bg-teal-100 text-teal-800"
+                      : "bg-sky-100 text-[#0369A1]"
               }`}
             >
-              {rep.status}
+              {rep.status === "verified" ? "Awaiting Crew" : rep.status.replace("_", " ")}
             </span>
           </div>
 
@@ -169,16 +231,22 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
             </div>
           )}
 
-          {data?.assigned_crew && (
-            <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-sky-900">
+          {data?.assigned_crew ? (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-[#0B2545]">
               <span className="font-bold">Assigned Crew:</span> {data.assigned_crew}
-              {data.task_status && ` (${data.task_status})`}
+              {data.task_status && ` (${data.task_status.replace("_", " ")})`}
               {data.worker_notes && (
                 <p className="mt-1 text-slate-700">
                   <span className="font-semibold">Field Notes:</span> {data.worker_notes}
                 </p>
               )}
             </div>
+          ) : (
+            rep.is_valid && (
+              <div className="rounded-xl border border-sky-100 bg-[#F8FBFF] px-3.5 py-2.5 text-xs text-slate-600">
+                Report is queued on the Officer Command Center. You will see the crew assignment here live as soon as it is dispatched.
+              </div>
+            )
           )}
 
           {/* Before / After Photos */}

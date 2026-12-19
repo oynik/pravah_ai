@@ -6,6 +6,7 @@ import SafePhoto from "@/components/SafePhoto";
 import { assignCrew } from "@/lib/api";
 import { KDMC_CREWS, recommendCrewForWard } from "@/lib/crews";
 import { formatISTDateTime } from "@/lib/format";
+import { broadcastLiveSync } from "@/lib/liveSync";
 import type { DrainRiskItem, PriorityTier } from "@/lib/types";
 
 export type PrioritySubFilter = "ALL" | PriorityTier | "HOTSPOTS";
@@ -79,6 +80,7 @@ export default function PriorityZonesBox({
     try {
       const res = await assignCrew(drain.id, crew);
       setToast(res.message);
+      broadcastLiveSync("crew_assigned", { label: crew });
       onAssigned(res.message);
     } catch (err) {
       setToast(err instanceof Error ? err.message : "Failed to assign crew");

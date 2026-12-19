@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MobilePortalHeader from "@/components/MobilePortalHeader";
 import PaginationBar from "@/components/PaginationBar";
 import SafePhoto from "@/components/SafePhoto";
@@ -8,6 +8,7 @@ import WorkOrderCard from "@/components/WorkOrderCard";
 import { fetchMaintenancePriorities, fetchMaintenanceTasks } from "@/lib/api";
 import { KDMC_CREWS } from "@/lib/crews";
 import { formatISTDateTime, isTodayIST } from "@/lib/format";
+import { subscribeLiveSync } from "@/lib/liveSync";
 import type {
   MaintenancePriorityItem,
   MaintenanceResolveResponse,
@@ -26,7 +27,10 @@ export default function WorkerAppPage() {
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [resolvedBanner, setResolvedBanner] =
     useState<MaintenanceResolveResponse | null>(null);
+  const [liveTaskAlert, setLiveTaskAlert] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const knownActiveTaskIdsRef = useRef<Set<string> | null>(null);
 
   const [todayPage, setTodayPage] = useState(1);
   const [unresolvedPage, setUnresolvedPage] = useState(1);
@@ -87,31 +91,58 @@ export default function WorkerAppPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      fetchMaintenancePriorities(null),
-      fetchMaintenanceTasks("all"),
-    ])
-      .then(([prioRes, tasksRes]) => {
-        if (!active) return;
-        if (prioRes.status === "fulfilled") {
-          setPriorities(prioRes.value.priorities);
-          setErrorMsg(null);
-        } else {
-          setErrorMsg(
-            prioRes.reason instanceof Error
-              ? prioRes.reason.message
-              : "Could not load your tasks"
-          );
-        }
-        if (tasksRes.status === "fulfilled") {
-          setAllTasks(tasksRes.value.tasks);
-        }
-      })
-      .finally(() => {
-        if (active) setFetchedKey(requestKey);
-      });
+
+    const loadWorkerTasks = (isBackgroundPoll: boolean) => {
+      Promise.allSettled([
+        fetchMaintenancePriorities(null),
+        fetchMaintenanceTasks("all"),
+      ])
+        .then(([prioRes, tasksRes]) => {
+          if (!active) return;
+          if (prioRes.status === "fulfilled") {
+            const items = prioRes.value.priorities;
+            const openTaskIds = new Set(
+              items.filter((i) => i.task_id).map((i) => i.task_id as string)
+            );
+            const prevIds = knownActiveTaskIdsRef.current;
+            if (isBackgroundPoll && prevIds) {
+              const added = items.find((i) => i.task_id && !prevIds.has(i.task_id));
+              if (added) {
+                setLiveTaskAlert(
+                  `New task assigned by Officer: ${added.drain.name}${added.ticket_code ? ` (${added.ticket_code})` : ""}`
+                );
+              }
+            }
+            knownActiveTaskIdsRef.current = openTaskIds;
+            setPriorities(items);
+            if (!isBackgroundPoll) setErrorMsg(null);
+          } else if (!isBackgroundPoll) {
+            setErrorMsg(
+              prioRes.reason instanceof Error
+                ? prioRes.reason.message
+                : "Could not load your tasks"
+            );
+          }
+          if (tasksRes.status === "fulfilled") {
+            setAllTasks(tasksRes.value.tasks);
+          }
+        })
+        .finally(() => {
+          if (active && !isBackgroundPoll) setFetchedKey(requestKey);
+        });
+    };
+
+    loadWorkerTasks(false);
+    const pollTimer = setInterval(() => loadWorkerTasks(true), 4000);
+    const unsub = subscribeLiveSync(() => loadWorkerTasks(true));
+    const onFocus = () => loadWorkerTasks(true);
+    window.addEventListener("focus", onFocus);
+
     return () => {
       active = false;
+      clearInterval(pollTimer);
+      unsub();
+      window.removeEventListener("focus", onFocus);
     };
   }, [refreshSignal, requestKey]);
 
@@ -319,6 +350,20 @@ export default function WorkerAppPage() {
             ))}
           </div>
         </section>
+
+        {/* Live New Assignment Notification Banner */}
+        {liveTaskAlert && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-sky-300 bg-[#EAF3FF] px-4 py-3 text-xs font-bold text-[#0B2545] shadow-2xs">
+            <span>🔔 {liveTaskAlert}</span>
+            <button
+              type="button"
+              onClick={() => setLiveTaskAlert(null)}
+              className="text-[11px] font-semibold text-[#0284C7] hover:underline"
+            >
+              OK
+            </button>
+          </div>
+        )}
 
         {/* Simple Green Completion Message */}
         {resolvedBanner && (

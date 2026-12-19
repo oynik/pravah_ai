@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import AiUploadProgressBar from "@/components/AiUploadProgressBar";
 import { submitCitizenReport, type UploadProgressState } from "@/lib/api";
+import { broadcastLiveSync } from "@/lib/liveSync";
 import type { DrainRiskItem, ReportSubmitResponse } from "@/lib/types";
 
 const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
@@ -87,6 +88,7 @@ export default function ReportForm({
         setUploadProgress(state);
       });
       setResult(res);
+      broadcastLiveSync("report_submitted", { ticketCode: res.ticket_code });
       onSubmitted(res);
     } catch (err) {
       setErrorMsg(

@@ -402,3 +402,110 @@ def test_verify_worker_location(monkeypatch) -> None:
     assert ok_res["gps_distance_m"] is not None
     assert ok_res["gps_distance_m"] <= 1500.0
     assert ok_res["worker_ip"] == "182.66.212.70"
+
+
+def test_lookup_ticket_ignores_stale_resolved_drain_task(monkeypatch) -> None:
+    from app.routers import reports as reports_router
+
+    class _FakeTable:
+        def __init__(self, name: str, db: dict) -> None:
+            self.name = name
+            self.db = db
+            self.filters: list[tuple[str, str, object]] = []
+            self._limit: int | None = None
+
+        def select(self, *_args):
+            return self
+
+        def eq(self, col: str, val: object):
+            self.filters.append(("eq", col, val))
+            return self
+
+        def is_(self, col: str, val: object):
+            self.filters.append(("is", col, val))
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, n: int):
+            self._limit = n
+            return self
+
+        def execute(self):
+            rows = list(self.db[self.name])
+            for op, col, val in self.filters:
+                if op == "eq":
+                    rows = [r for r in rows if r.get(col) == val]
+                elif op == "is" and val == "null":
+                    rows = [r for r in rows if r.get(col) is None]
+            if self._limit is not None:
+                rows = rows[: self._limit]
+            return type("Resp", (), {"data": rows})()
+
+    class _FakeSupabase:
+        def __init__(self, db: dict) -> None:
+            self.db = db
+
+        def table(self, name: str):
+            return _FakeTable(name, self.db)
+
+    fake_db = {
+        "drains": [{"id": "d-1", "code": "KDMC-USR-3127", "name": "Citizen Spot"}],
+        "citizen_reports": [
+            {
+                "id": "rep-new",
+                "ticket_code": "PRV-2026-NEW",
+                "drain_id": "d-1",
+                "lat": 19.2403,
+                "lng": 73.1305,
+                "distance_to_drain_m": 4.0,
+                "image_url": "https://example.com/new.jpg",
+                "is_valid": True,
+                "severity": 3,
+                "estimated_depth": "ankle",
+                "detected_cause": "road_waterlogging",
+                "confidence_score": 0.9,
+                "ai_summary": "Flooded street",
+                "is_unmapped_zone": False,
+                "status": "verified",
+                "created_at": "2026-12-19T03:25:00+00:00",
+            }
+        ],
+        "maintenance_tasks": [
+            {
+                "id": "task-old",
+                "drain_id": "d-1",
+                "report_id": "rep-old",
+                "assigned_crew": "Jetting Unit Alpha",
+                "status": "resolved",
+                "created_at": "2026-12-18T12:00:00+00:00",
+                "resolved_at": "2026-12-18T14:00:00+00:00",
+            }
+        ],
+    }
+
+    monkeypatch.setattr(reports_router, "get_supabase", lambda: _FakeSupabase(fake_db))
+
+    # Newly verified report at a drain with an older resolved task must NOT look cleared!
+    res = reports_router.lookup_ticket("PRV-2026-NEW")
+    assert res.report.status == "verified"
+    assert res.assigned_crew is None
+    assert res.task_status is None
+
+    # Once Officer assigns a task linked by report_id, lookup returns the live assignment
+    fake_db["citizen_reports"][0]["status"] = "assigned"
+    fake_db["maintenance_tasks"].append(
+        {
+            "id": "task-new",
+            "drain_id": "d-1",
+            "report_id": "rep-new",
+            "assigned_crew": "Ward A (Kalyan West) — Desilting Crew 1",
+            "status": "assigned",
+            "created_at": "2026-12-19T03:28:00+00:00",
+        }
+    )
+    res_assigned = reports_router.lookup_ticket("PRV-2026-NEW")
+    assert res_assigned.report.status == "assigned"
+    assert res_assigned.assigned_crew == "Ward A (Kalyan West) — Desilting Crew 1"
+    assert res_assigned.task_status == "assigned"

@@ -124,15 +124,20 @@ export default function PravahShell({
 
   useEffect(() => {
     let active = true;
-    fetchHealth()
-      .then((res) => {
-        if (active) setApiState(res.status === "ok" ? "live" : "offline");
-      })
-      .catch(() => {
-        if (active) setApiState("offline");
-      });
+    const ping = () => {
+      fetchHealth()
+        .then((res) => {
+          if (active) setApiState(res.status === "ok" ? "live" : "offline");
+        })
+        .catch(() => {
+          if (active) setApiState("offline");
+        });
+    };
+    ping();
+    const timer = setInterval(ping, 12000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, [refreshSignal]);
 

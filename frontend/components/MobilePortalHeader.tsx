@@ -23,15 +23,20 @@ export default function MobilePortalHeader({
 
   useEffect(() => {
     let active = true;
-    fetchHealth()
-      .then((res) => {
-        if (active) setOnline(res.status === "ok");
-      })
-      .catch(() => {
-        if (active) setOnline(false);
-      });
+    const ping = () => {
+      fetchHealth()
+        .then((res) => {
+          if (active) setOnline(res.status === "ok");
+        })
+        .catch(() => {
+          if (active) setOnline(false);
+        });
+    };
+    ping();
+    const timer = setInterval(ping, 10000);
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, []);
 

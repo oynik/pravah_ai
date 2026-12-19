@@ -5,6 +5,7 @@ import SafePhoto from "@/components/SafePhoto";
 import { assignCollective, assignCrewToReport } from "@/lib/api";
 import { KDMC_CREWS, recommendCrewForWard } from "@/lib/crews";
 import { formatISTDateTime } from "@/lib/format";
+import { broadcastLiveSync } from "@/lib/liveSync";
 import type {
   CollectiveClusterItem,
   MaintenanceTaskDetailItem,
@@ -157,6 +158,10 @@ function ReportDetailModalInner({
       if (entity.kind === "report" && pendingReports.length === 1) {
         const res = await assignCrewToReport(pendingReports[0].id, selectedCrew);
         setActionMsg(res.message);
+        broadcastLiveSync("crew_assigned", {
+          ticketCode: pendingReports[0].ticket_code,
+          label: selectedCrew,
+        });
         onDispatched(res.message);
       } else {
         const res = await assignCollective(
@@ -164,6 +169,7 @@ function ReportDetailModalInner({
           selectedCrew
         );
         setActionMsg(res.message);
+        broadcastLiveSync("crew_assigned", { label: selectedCrew });
         onDispatched(res.message);
       }
     } catch (err) {

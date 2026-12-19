@@ -10,6 +10,7 @@ import {
   type UploadProgressState,
 } from "@/lib/api";
 import { formatISTDateTime } from "@/lib/format";
+import { broadcastLiveSync } from "@/lib/liveSync";
 import type {
   CleanupVerdict,
   MaintenancePriorityItem,
@@ -96,6 +97,7 @@ export default function WorkOrderCard({
     setErrorMsg(null);
     try {
       await startMaintenanceTask(task_id);
+      broadcastLiveSync("work_started", { ticketCode: ticket_code ?? undefined });
       onUpdated();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not start task");
@@ -134,6 +136,7 @@ export default function WorkOrderCard({
       );
       setProofFile(null);
       setNotes("");
+      broadcastLiveSync("task_resolved", { ticketCode: ticket_code ?? undefined });
       onUpdated(res);
     } catch (err) {
       if (err instanceof ApiError && err.verdict) {

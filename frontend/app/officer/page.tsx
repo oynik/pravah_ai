@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import CitizenFeedTab from "@/components/CitizenFeedTab";
 import CollectivesBox from "@/components/CollectivesBox";
 import CrewTasksBox, { type CrewTaskStatusFilter } from "@/components/CrewTasksBox";
@@ -26,6 +26,7 @@ import {
   fetchMaintenanceTasks,
   fetchReports,
 } from "@/lib/api";
+import { subscribeLiveSync } from "@/lib/liveSync";
 import type {
   CollectiveClusterItem,
   DrainRiskItem,
@@ -92,6 +93,9 @@ export default function OfficerCommandPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
 
+  const knownReportIdsRef = useRef<Set<string> | null>(null);
+  const knownResolvedIdsRef = useRef<Set<string> | null>(null);
+
   const requestKey = `${debouncedSim ?? "live"}:${refreshSignal}`;
   const isUpdating = loadedKey !== requestKey;
 
@@ -104,58 +108,101 @@ export default function OfficerCommandPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([
-      fetchDrainsRisk(debouncedSim),
-      fetchHotspots(),
-      fetchReports(false),
-      fetchCollectives(),
-      fetchMaintenanceTasks("all"),
-    ])
-      .then(([riskRes, hotspotRes, reportsRes, collectivesRes, tasksRes]) => {
-        if (!active) return;
 
-        if (riskRes.status === "fulfilled") {
-          setKpis(riskRes.value.kpis);
-          setDrains(riskRes.value.drains);
-        }
-        if (hotspotRes.status === "fulfilled") {
-          setClusters(hotspotRes.value.clusters);
-        }
-        if (reportsRes.status === "fulfilled") {
-          setReports(reportsRes.value.reports);
-          setBlockedSpamCount(reportsRes.value.blocked_spam_count);
-        }
-        if (collectivesRes.status === "fulfilled") {
-          setCollectives(collectivesRes.value.collectives);
-        }
-        if (tasksRes.status === "fulfilled") {
-          setTasks(tasksRes.value.tasks);
-        }
+    const loadDashboardData = (isBackgroundPoll: boolean) => {
+      Promise.allSettled([
+        fetchDrainsRisk(debouncedSim),
+        fetchHotspots(),
+        fetchReports(false),
+        fetchCollectives(),
+        fetchMaintenanceTasks("all"),
+      ])
+        .then(([riskRes, hotspotRes, reportsRes, collectivesRes, tasksRes]) => {
+          if (!active) return;
 
-        const coreFailed =
-          riskRes.status === "rejected"
-            ? riskRes.reason
-            : hotspotRes.status === "rejected"
-              ? hotspotRes.reason
-              : reportsRes.status === "rejected"
-                ? reportsRes.reason
-                : null;
+          if (riskRes.status === "fulfilled") {
+            setKpis(riskRes.value.kpis);
+            setDrains(riskRes.value.drains);
+          }
+          if (hotspotRes.status === "fulfilled") {
+            setClusters(hotspotRes.value.clusters);
+          }
+          if (reportsRes.status === "fulfilled") {
+            const incoming = reportsRes.value.reports;
+            const prevIds = knownReportIdsRef.current;
+            const nextIds = new Set(incoming.map((r) => r.id));
+            if (isBackgroundPoll && prevIds) {
+              const newlyArrived = incoming.find((r) => r.is_valid && !prevIds.has(r.id));
+              if (newlyArrived) {
+                setActionToast(
+                  `New citizen report received: ${newlyArrived.ticket_code} (${newlyArrived.drain_name || "Unmapped Spot"})`
+                );
+              }
+            }
+            knownReportIdsRef.current = nextIds;
+            setReports(incoming);
+            setBlockedSpamCount(reportsRes.value.blocked_spam_count);
+          }
+          if (collectivesRes.status === "fulfilled") {
+            setCollectives(collectivesRes.value.collectives);
+          }
+          if (tasksRes.status === "fulfilled") {
+            const incomingTasks = tasksRes.value.tasks;
+            const resolvedSet = new Set(
+              incomingTasks.filter((t) => t.status === "resolved").map((t) => t.id)
+            );
+            const prevResolved = knownResolvedIdsRef.current;
+            if (isBackgroundPoll && prevResolved) {
+              const newlyResolved = incomingTasks.find(
+                (t) => t.status === "resolved" && !prevResolved.has(t.id)
+              );
+              if (newlyResolved) {
+                setActionToast(
+                  `Cleanup verified: ${newlyResolved.assigned_crew} settled ${newlyResolved.ticket_code || newlyResolved.drain_code}`
+                );
+              }
+            }
+            knownResolvedIdsRef.current = resolvedSet;
+            setTasks(incomingTasks);
+          }
 
-        if (coreFailed) {
-          setErrorMsg(
-            coreFailed instanceof Error
-              ? coreFailed.message
-              : "Failed to connect to Pravah AI backend"
-          );
-        } else {
-          setErrorMsg(null);
-        }
-      })
-      .finally(() => {
-        if (active) setLoadedKey(requestKey);
-      });
+          if (!isBackgroundPoll) {
+            const coreFailed =
+              riskRes.status === "rejected"
+                ? riskRes.reason
+                : hotspotRes.status === "rejected"
+                  ? hotspotRes.reason
+                  : reportsRes.status === "rejected"
+                    ? reportsRes.reason
+                    : null;
+
+            if (coreFailed) {
+              setErrorMsg(
+                coreFailed instanceof Error
+                  ? coreFailed.message
+                  : "Failed to connect to Pravah AI backend"
+              );
+            } else {
+              setErrorMsg(null);
+            }
+          }
+        })
+        .finally(() => {
+          if (active && !isBackgroundPoll) setLoadedKey(requestKey);
+        });
+    };
+
+    loadDashboardData(false);
+    const pollTimer = setInterval(() => loadDashboardData(true), 4000);
+    const unsub = subscribeLiveSync(() => loadDashboardData(true));
+    const onFocus = () => loadDashboardData(true);
+    window.addEventListener("focus", onFocus);
+
     return () => {
       active = false;
+      clearInterval(pollTimer);
+      unsub();
+      window.removeEventListener("focus", onFocus);
     };
   }, [debouncedSim, refreshSignal, requestKey]);
 

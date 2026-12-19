@@ -5,6 +5,7 @@ import SafePhoto from "@/components/SafePhoto";
 import { assignCrew, fetchDrainDetail } from "@/lib/api";
 import { KDMC_CREWS, recommendCrewForWard } from "@/lib/crews";
 import { formatISTDate, formatISTDateTime } from "@/lib/format";
+import { broadcastLiveSync } from "@/lib/liveSync";
 import type { DrainDetailResponse, DrainRiskItem } from "@/lib/types";
 
 interface DrainDetailDrawerProps {
@@ -109,6 +110,7 @@ function DrainDetailDrawerContent({
     try {
       const res = await assignCrew(currentDrain.id, selectedCrew);
       setAssignMsg(res.message);
+      broadcastLiveSync("crew_assigned", { label: selectedCrew });
       onAssigned();
     } catch (err) {
       setAssignMsg(err instanceof Error ? err.message : "Failed to assign crew");

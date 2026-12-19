@@ -204,10 +204,26 @@ def lookup_ticket(ticket_code: str) -> ReportTicketResponse:
     if did:
         d_rows = supabase.table("drains").select("id, code, name").eq("id", did).limit(1).execute().data
         d_meta = d_rows[0] if d_rows else None
+
+    # Always resolve task strictly for this specific report_id first
+    rep_tasks = (
+        supabase.table("maintenance_tasks")
+        .select("*")
+        .eq("report_id", r["id"])
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+        .data
+    )
+    if rep_tasks:
+        latest_task = rep_tasks[0]
+    elif did and r.get("status") != "verified":
+        # Legacy fallback only for already-dispatched/cleared reports without report_id
         t_rows = (
             supabase.table("maintenance_tasks")
             .select("*")
             .eq("drain_id", did)
+            .is_("report_id", "null")
             .order("created_at", desc=True)
             .limit(1)
             .execute()

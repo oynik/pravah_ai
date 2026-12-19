@@ -7,9 +7,13 @@ import { KDMC_CREWS } from "@/lib/crews";
 import { formatISTDateTime } from "@/lib/format";
 import type { MaintenanceTaskDetailItem } from "@/lib/types";
 
+export type CrewTaskStatusFilter = "ALL" | "ACTIVE" | "RESOLVED";
+
 interface CrewTasksBoxProps {
   tasks: MaintenanceTaskDetailItem[];
   search: string;
+  controlledStatusFilter?: CrewTaskStatusFilter;
+  hideInternalFilters?: boolean;
   onSelectDrain: (drainId: string) => void;
   onFocusLocation: (lat: number, lng: number) => void;
 }
@@ -17,10 +21,13 @@ interface CrewTasksBoxProps {
 export default function CrewTasksBox({
   tasks,
   search,
+  controlledStatusFilter,
+  hideInternalFilters = false,
   onSelectDrain,
   onFocusLocation,
 }: CrewTasksBoxProps) {
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "RESOLVED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<CrewTaskStatusFilter>("ALL");
+  const activeStatusFilter = controlledStatusFilter ?? statusFilter;
   const [crewFilter, setCrewFilter] = useState<string>("ALL");
   const [page, setPage] = useState(1);
 
@@ -35,8 +42,8 @@ export default function CrewTasksBox({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (statusFilter === "ACTIVE" && t.status === "resolved") return false;
-      if (statusFilter === "RESOLVED" && t.status !== "resolved") return false;
+      if (activeStatusFilter === "ACTIVE" && t.status === "resolved") return false;
+      if (activeStatusFilter === "RESOLVED" && t.status !== "resolved") return false;
       if (crewFilter !== "ALL" && t.assigned_crew !== crewFilter) return false;
       if (!q) return true;
       return (
@@ -46,7 +53,7 @@ export default function CrewTasksBox({
         (t.ticket_code?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [tasks, statusFilter, crewFilter, search]);
+  }, [tasks, activeStatusFilter, crewFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / DEFAULT_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -67,31 +74,33 @@ export default function CrewTasksBox({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          {(
-            [
-              ["ALL", "All"],
-              ["ACTIVE", "Active"],
-              ["RESOLVED", "Completed"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setStatusFilter(key);
-                setPage(1);
-              }}
-              className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
-                statusFilter === key
-                  ? "bg-[#0B2545] text-white"
-                  : "border border-teal-200 bg-white text-teal-950 hover:bg-teal-100"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {!hideInternalFilters && (
+          <div className="flex flex-wrap gap-1">
+            {(
+              [
+                ["ALL", "All"],
+                ["ACTIVE", "Active"],
+                ["RESOLVED", "Completed"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(key);
+                  setPage(1);
+                }}
+                className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                  activeStatusFilter === key
+                    ? "bg-[#0B2545] text-white"
+                    : "border border-teal-200 bg-white text-teal-950 hover:bg-teal-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Crew Dropdown Filter */}

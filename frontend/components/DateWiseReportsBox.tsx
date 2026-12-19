@@ -6,10 +6,15 @@ import SafePhoto from "@/components/SafePhoto";
 import { formatISTDate, formatISTDateTime, getISTDateKey } from "@/lib/format";
 import type { ReportItem } from "@/lib/types";
 
+export type DateWiseStatusFilter = "ALL" | "VERIFIED" | "ASSIGNED" | "CLEARED";
+
 interface DateWiseReportsBoxProps {
   reports: ReportItem[];
   blockedSpamCount: number;
   search: string;
+  controlledStatusFilter?: DateWiseStatusFilter;
+  controlledSortOrder?: "newest" | "oldest";
+  hideInternalFilters?: boolean;
   onInspectReport: (report: ReportItem) => void;
   onFocusLocation: (lat: number, lng: number) => void;
 }
@@ -18,26 +23,31 @@ export default function DateWiseReportsBox({
   reports,
   blockedSpamCount,
   search,
+  controlledStatusFilter,
+  controlledSortOrder,
+  hideInternalFilters = false,
   onInspectReport,
   onFocusLocation,
 }: DateWiseReportsBoxProps) {
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "VERIFIED" | "ASSIGNED" | "CLEARED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<DateWiseStatusFilter>("ALL");
+  const activeSortOrder = controlledSortOrder ?? sortOrder;
+  const activeStatusFilter = controlledStatusFilter ?? statusFilter;
   const [page, setPage] = useState(1);
 
   const sortedFiltered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = reports.filter((r) => {
       if (!r.is_valid) return false;
-      if (statusFilter === "VERIFIED" && r.status !== "verified") return false;
+      if (activeStatusFilter === "VERIFIED" && r.status !== "verified") return false;
       if (
-        statusFilter === "ASSIGNED" &&
+        activeStatusFilter === "ASSIGNED" &&
         r.status !== "assigned" &&
         r.status !== "in_progress"
       ) {
         return false;
       }
-      if (statusFilter === "CLEARED" && r.status !== "cleared") return false;
+      if (activeStatusFilter === "CLEARED" && r.status !== "cleared") return false;
       if (!q) return true;
       return (
         r.ticket_code.toLowerCase().includes(q) ||
@@ -50,10 +60,10 @@ export default function DateWiseReportsBox({
     list.sort((a, b) => {
       const ta = new Date(a.created_at).getTime();
       const tb = new Date(b.created_at).getTime();
-      return sortOrder === "newest" ? tb - ta : ta - tb;
+      return activeSortOrder === "newest" ? tb - ta : ta - tb;
     });
     return list;
-  }, [reports, sortOrder, statusFilter, search]);
+  }, [reports, activeSortOrder, activeStatusFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(sortedFiltered.length / DEFAULT_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -102,47 +112,51 @@ export default function DateWiseReportsBox({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setSortOrder((s) => (s === "newest" ? "oldest" : "newest"));
-              setPage(1);
-            }}
-            className="rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[10px] font-bold text-[#0B2545] hover:bg-sky-100"
-          >
-            Sort: {sortOrder === "newest" ? "Newest First ↓" : "Oldest First ↑"}
-          </button>
-        </div>
+        {!hideInternalFilters && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSortOrder((s) => (s === "newest" ? "oldest" : "newest"));
+                setPage(1);
+              }}
+              className="rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[10px] font-bold text-[#0B2545] hover:bg-sky-100"
+            >
+              Sort: {activeSortOrder === "newest" ? "Newest First ↓" : "Oldest First ↑"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Status Filter Row */}
-      <div className="mt-2 flex flex-wrap gap-1">
-        {(
-          [
-            ["ALL", "All"],
-            ["VERIFIED", "Pending Dispatch"],
-            ["ASSIGNED", "Crew Assigned"],
-            ["CLEARED", "Cleared"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => {
-              setStatusFilter(key);
-              setPage(1);
-            }}
-            className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
-              statusFilter === key
-                ? "bg-[#0B2545] text-white"
-                : "border border-sky-200 bg-white text-[#0B2545] hover:bg-sky-100"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!hideInternalFilters && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {(
+            [
+              ["ALL", "All"],
+              ["VERIFIED", "Pending Dispatch"],
+              ["ASSIGNED", "Crew Assigned"],
+              ["CLEARED", "Cleared"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setStatusFilter(key);
+                setPage(1);
+              }}
+              className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                activeStatusFilter === key
+                  ? "bg-[#0B2545] text-white"
+                  : "border border-sky-200 bg-white text-[#0B2545] hover:bg-sky-100"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Date-Grouped Report Cards */}
       <div className="mt-3 space-y-3">

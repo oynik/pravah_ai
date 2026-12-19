@@ -4,17 +4,19 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import CitizenFeedTab from "@/components/CitizenFeedTab";
 import CollectivesBox from "@/components/CollectivesBox";
-import CrewTasksBox from "@/components/CrewTasksBox";
-import DateWiseReportsBox from "@/components/DateWiseReportsBox";
+import CrewTasksBox, { type CrewTaskStatusFilter } from "@/components/CrewTasksBox";
+import DateWiseReportsBox, {
+  type DateWiseStatusFilter,
+} from "@/components/DateWiseReportsBox";
 import DrainDetailDrawer from "@/components/DrainDetailDrawer";
 import LocationStrip from "@/components/LocationStrip";
 import PravahShell, { type ShellNavItem } from "@/components/PravahShell";
-import PriorityZonesBox from "@/components/PriorityZonesBox";
+import PriorityZonesBox, { type PrioritySubFilter } from "@/components/PriorityZonesBox";
 import ReportDetailModal, {
   type InspectedEntity,
   type LocationSpotSummary,
 } from "@/components/ReportDetailModal";
-import UnresolvedBox from "@/components/UnresolvedBox";
+import UnresolvedBox, { type UnresolvedSubFilter } from "@/components/UnresolvedBox";
 import WardAnalyticsTab from "@/components/WardAnalyticsTab";
 import WeatherSimBar from "@/components/WeatherSimBar";
 import {
@@ -50,6 +52,9 @@ type CommandTab =
   | "crew"
   | "analytics";
 
+type BoardSubTab = "triage" | "priority" | "datewise" | "unresolved" | "tasks";
+type AnalyticsSubTab = "charts" | "spam";
+
 export default function OfficerCommandPage() {
   const [simRainfall, setSimRainfall] = useState<number | null>(null);
   const [debouncedSim, setDebouncedSim] = useState<number | null>(null);
@@ -70,7 +75,16 @@ export default function OfficerCommandPage() {
     lng: number;
   } | null>(null);
 
+  // Primary Category + Context-Specific Subcategories inside the Floating Bar
   const [activeTab, setActiveTab] = useState<CommandTab>("all");
+  const [boardSubTab, setBoardSubTab] = useState<BoardSubTab>("triage");
+  const [dateWiseSub, setDateWiseSub] = useState<DateWiseStatusFilter>("ALL");
+  const [dateWiseSort, setDateWiseSort] = useState<"newest" | "oldest">("newest");
+  const [prioritySub, setPrioritySub] = useState<PrioritySubFilter>("ALL");
+  const [unresolvedSub, setUnresolvedSub] = useState<UnresolvedSubFilter>("ALL");
+  const [crewTaskSub, setCrewTaskSub] = useState<CrewTaskStatusFilter>("ALL");
+  const [analyticsSub, setAnalyticsSub] = useState<AnalyticsSubTab>("charts");
+
   const [search, setSearch] = useState("");
   const [actionToast, setActionToast] = useState<string | null>(null);
 
@@ -174,6 +188,10 @@ export default function OfficerCommandPage() {
     () => tasks.filter((t) => t.status !== "resolved").length,
     [tasks]
   );
+  const resolvedCrewTasksCount = useMemo(
+    () => tasks.filter((t) => t.status === "resolved").length,
+    [tasks]
+  );
 
   const triggerRefresh = (toastMsg?: string) => {
     if (toastMsg) setActionToast(toastMsg);
@@ -206,7 +224,7 @@ export default function OfficerCommandPage() {
     { key: "analytics", label: "Analytics", icon: "chart" },
   ];
 
-  const PILL_TABS: { key: CommandTab; label: string; count?: number }[] = [
+  const CATEGORY_TABS: { key: CommandTab; label: string; count?: number }[] = [
     { key: "all", label: "Command Board" },
     { key: "datewise", label: "Date-Wise", count: verifiedReportsCount },
     { key: "priority", label: "Priority Zones", count: priorityHighCount || drains.length },
@@ -279,56 +297,216 @@ export default function OfficerCommandPage() {
                 : ""
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#0B2545]">
-                  <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-                    <path d="M10 2L2 6v2h16V6l-8-4zM4 10v6h2v-6H4zm5 0v6h2v-6H9zm5 0v6h2v-6h-2zM2 18v1h16v-1H2z" />
-                  </svg>
-                </span>
-                <h1 className="text-base font-bold text-[#0B2545]">
-                  Municipal Command
-                </h1>
+            {/* TIER 1: Primary Category Box (Unified Accent Container) */}
+            <div className="rounded-2xl border border-sky-200/90 bg-[#EAF3FF] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0B2545] text-white">
+                    <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+                      <path d="M10 2L2 6v2h16V6l-8-4zM4 10v6h2v-6H4zm5 0v6h2v-6H9zm5 0v6h2v-6h-2zM2 18v1h16v-1H2z" />
+                    </svg>
+                  </span>
+                  <h1 className="text-sm font-extrabold uppercase tracking-wide text-[#0B2545]">
+                    Municipal Command
+                  </h1>
+                </div>
+
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search ticket, drain, crew..."
+                  className="w-full rounded-full border border-sky-200 bg-white px-3.5 py-1.5 text-xs text-[#0B2545] placeholder:text-slate-400 focus:border-[#0284C7] focus:outline-none sm:w-44"
+                />
               </div>
 
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search ticket, drain, crew..."
-                className="w-full rounded-full border border-slate-200 bg-[#F8FBFF] px-3.5 py-1.5 text-xs text-[#0B2545] placeholder:text-slate-400 focus:border-[#0284C7] focus:outline-none sm:w-48"
-              />
+              <div className="flex flex-wrap gap-1.5">
+                {CATEGORY_TABS.map((tab) => {
+                  const active = activeTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setActiveTab(tab.key)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "bg-[#0B2545] text-white shadow-xs"
+                          : "bg-white/90 text-[#0B2545] hover:bg-white hover:text-[#0284C7]"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.count !== undefined && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                            active
+                              ? "bg-[#0284C7] text-white"
+                              : "bg-[#EAF3FF] text-[#0B2545]"
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="mb-4 flex flex-wrap gap-1.5">
-              {PILL_TABS.map((tab) => {
-                const active = activeTab === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setActiveTab(tab.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                      active
-                        ? "bg-[#0B2545] text-white shadow-xs"
-                        : "bg-[#F4F8FC] text-slate-600 hover:bg-[#EAF3FF] hover:text-[#0B2545]"
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count !== undefined && (
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                          active
-                            ? "bg-[#0284C7] text-white"
-                            : "bg-white text-[#0B2545]"
+            {/* TIER 2: Floating Slightly Faded Subcategory Filter Bar (Zero Long Scrolling) */}
+            <div className="mt-2.5 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-100 bg-[#F5F9FF]/90 px-3 py-2 shadow-2xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Filter:
+                </span>
+
+                {activeTab === "all" &&
+                  (
+                    [
+                      ["triage", `Area Triage (${collectives.length})`],
+                      ["priority", `Priority Risks (${priorityHighCount})`],
+                      ["datewise", `Date-Wise (${verifiedReportsCount})`],
+                      ["unresolved", `Unresolved (${unresolvedCount})`],
+                      ["tasks", `Crew Tasks (${activeCrewTasksCount})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setBoardSubTab(key)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        boardSubTab === key
+                          ? "bg-[#0284C7] text-white shadow-2xs"
+                          : "bg-white/80 text-slate-600 hover:bg-white hover:text-[#0B2545]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+
+                {activeTab === "datewise" && (
+                  <>
+                    {(
+                      [
+                        ["ALL", "All Verified"],
+                        ["VERIFIED", "Pending"],
+                        ["ASSIGNED", "With Crew"],
+                        ["CLEARED", "Cleared"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setDateWiseSub(key)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                          dateWiseSub === key
+                            ? "bg-[#0284C7] text-white shadow-2xs"
+                            : "bg-white/80 text-slate-600 hover:bg-white hover:text-[#0B2545]"
                         }`}
                       >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                        {label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDateWiseSort((s) => (s === "newest" ? "oldest" : "newest"))
+                      }
+                      className="rounded-full border border-sky-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0B2545] hover:bg-sky-50"
+                    >
+                      {dateWiseSort === "newest" ? "Newest ↓" : "Oldest ↑"}
+                    </button>
+                  </>
+                )}
+
+                {activeTab === "priority" &&
+                  (
+                    [
+                      ["ALL", `All (${drains.length})`],
+                      ["CRITICAL", "Critical (≥80)"],
+                      ["HIGH", "High (55–79)"],
+                      ["ROUTINE", "Routine (<55)"],
+                      ["HOTSPOTS", "DBSCAN Hotspots"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setPrioritySub(key)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        prioritySub === key
+                          ? "bg-[#0284C7] text-white shadow-2xs"
+                          : "bg-white/80 text-slate-600 hover:bg-white hover:text-[#0B2545]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+
+                {activeTab === "unresolved" &&
+                  (
+                    [
+                      ["ALL", `All Open (${unresolvedCount})`],
+                      ["AWAITING_DISPATCH", "Needs Crew"],
+                      ["IN_PROGRESS", "With Crew"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setUnresolvedSub(key)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        unresolvedSub === key
+                          ? "bg-[#0284C7] text-white shadow-2xs"
+                          : "bg-white/80 text-slate-600 hover:bg-white hover:text-[#0B2545]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+
+                {activeTab === "crew" &&
+                  (
+                    [
+                      ["ALL", `All (${tasks.length})`],
+                      ["ACTIVE", `Active (${activeCrewTasksCount})`],
+                      ["RESOLVED", `Completed (${resolvedCrewTasksCount})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setCrewTaskSub(key)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        crewTaskSub === key
+                          ? "bg-[#0284C7] text-white shadow-2xs"
+                          : "bg-white/80 text-slate-600 hover:bg-white hover:text-[#0B2545]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+
+                {activeTab === "analytics" &&
+                  (
+                    [
+                      ["charts", "Ward & Rainfall Charts"],
+                      ["spam", `Spam Audit (${blockedSpamCount} blocked)`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setAnalyticsSub(key)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        analyticsSub === key
+                          ? "bg-[#0284C7] text-white shadow-2xs"
+                          : "bg-white/80 text-slate-600 hover:bg-white hover:text-[#0B2545]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+              </div>
             </div>
 
             {actionToast && (
@@ -344,99 +522,107 @@ export default function OfficerCommandPage() {
               </div>
             )}
 
+            {/* Focused Active View (Switches cleanly based on Category + Subcategory above) */}
             <div className="space-y-4">
               {activeTab === "all" && (
                 <>
-                  {collectives.length === 0 &&
-                    priorityHighCount === 0 &&
-                    unresolvedCount === 0 && (
-                      <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-[#F2FBF9] px-4 py-3 text-xs text-[#0B2545]">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  {boardSubTab === "triage" &&
+                    (collectives.length > 0 ? (
+                      <CollectivesBox
+                        collectives={collectives}
+                        search={search}
+                        onInspectCollective={(collective) =>
+                          openEntityDrawer({ kind: "collective", collective })
+                        }
+                        onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
+                        onDispatched={triggerRefresh}
+                      />
+                    ) : (
+                      <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-[#F2FBF9] px-4 py-4 text-xs text-[#0B2545]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
                           ✓
                         </span>
                         <div>
-                          <div className="font-bold">All Priority Zones Under Control</div>
+                          <div className="font-bold">No Pending Citizen Area Collectives</div>
                           <div className="text-slate-500">
-                            Explore drains, historical reports, or use Monsoon Simulator above.
+                            Switch subcategories above to inspect Priority Risks, Date-Wise Feed, Unresolved Alerts, or Crew Tasks.
                           </div>
                         </div>
                       </div>
-                    )}
+                    ))}
 
-                  <CollectivesBox
-                    collectives={collectives}
-                    search={search}
-                    onInspectCollective={(collective) =>
-                      openEntityDrawer({ kind: "collective", collective })
-                    }
-                    onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-                    onDispatched={triggerRefresh}
-                  />
+                  {boardSubTab === "priority" && (
+                    <PriorityZonesBox
+                      key="board:priority"
+                      drains={drains}
+                      effectiveRainfallMmHr={effectiveRainfall}
+                      search={search}
+                      onSelectDrain={openDrainDrawer}
+                      onAssigned={triggerRefresh}
+                    />
+                  )}
 
-                  <PriorityZonesBox
-                    drains={drains}
-                    effectiveRainfallMmHr={effectiveRainfall}
-                    search={search}
-                    onSelectDrain={openDrainDrawer}
-                    onAssigned={triggerRefresh}
-                  />
+                  {boardSubTab === "datewise" && (
+                    <DateWiseReportsBox
+                      key="board:datewise"
+                      reports={reports}
+                      blockedSpamCount={blockedSpamCount}
+                      search={search}
+                      onInspectReport={(report) =>
+                        openEntityDrawer({ kind: "report", report })
+                      }
+                      onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
+                    />
+                  )}
 
-                  <DateWiseReportsBox
-                    reports={reports}
-                    blockedSpamCount={blockedSpamCount}
-                    search={search}
-                    onInspectReport={(report) =>
-                      openEntityDrawer({ kind: "report", report })
-                    }
-                    onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-                  />
+                  {boardSubTab === "unresolved" && (
+                    <UnresolvedBox
+                      key="board:unresolved"
+                      reports={reports}
+                      search={search}
+                      onInspectReport={(report) =>
+                        openEntityDrawer({ kind: "report", report })
+                      }
+                      onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
+                    />
+                  )}
 
-                  <UnresolvedBox
-                    reports={reports}
-                    search={search}
-                    onInspectReport={(report) =>
-                      openEntityDrawer({ kind: "report", report })
-                    }
-                    onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-                  />
-
-                  <CrewTasksBox
-                    tasks={tasks}
-                    search={search}
-                    onSelectDrain={openDrainDrawer}
-                    onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-                  />
+                  {boardSubTab === "tasks" && (
+                    <CrewTasksBox
+                      key="board:tasks"
+                      tasks={tasks}
+                      search={search}
+                      onSelectDrain={openDrainDrawer}
+                      onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
+                    />
+                  )}
                 </>
               )}
 
               {activeTab === "datewise" && (
-                <>
-                  <CollectivesBox
-                    collectives={collectives}
-                    search={search}
-                    onInspectCollective={(collective) =>
-                      openEntityDrawer({ kind: "collective", collective })
-                    }
-                    onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-                    onDispatched={triggerRefresh}
-                  />
-                  <DateWiseReportsBox
-                    reports={reports}
-                    blockedSpamCount={blockedSpamCount}
-                    search={search}
-                    onInspectReport={(report) =>
-                      openEntityDrawer({ kind: "report", report })
-                    }
-                    onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-                  />
-                </>
+                <DateWiseReportsBox
+                  key={`datewise:${dateWiseSub}:${dateWiseSort}`}
+                  reports={reports}
+                  blockedSpamCount={blockedSpamCount}
+                  search={search}
+                  controlledStatusFilter={dateWiseSub}
+                  controlledSortOrder={dateWiseSort}
+                  hideInternalFilters
+                  onInspectReport={(report) =>
+                    openEntityDrawer({ kind: "report", report })
+                  }
+                  onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
+                />
               )}
 
               {activeTab === "priority" && (
                 <PriorityZonesBox
+                  key={`priority:${prioritySub}`}
                   drains={drains}
                   effectiveRainfallMmHr={effectiveRainfall}
                   search={search}
+                  controlledFilter={prioritySub}
+                  hideInternalFilters
                   onSelectDrain={openDrainDrawer}
                   onAssigned={triggerRefresh}
                 />
@@ -444,8 +630,11 @@ export default function OfficerCommandPage() {
 
               {activeTab === "unresolved" && (
                 <UnresolvedBox
+                  key={`unresolved:${unresolvedSub}`}
                   reports={reports}
                   search={search}
+                  controlledSubFilter={unresolvedSub}
+                  hideInternalFilters
                   onInspectReport={(report) =>
                     openEntityDrawer({ kind: "report", report })
                   }
@@ -455,8 +644,11 @@ export default function OfficerCommandPage() {
 
               {activeTab === "crew" && (
                 <CrewTasksBox
+                  key={`crew:${crewTaskSub}`}
                   tasks={tasks}
                   search={search}
+                  controlledStatusFilter={crewTaskSub}
+                  hideInternalFilters
                   onSelectDrain={openDrainDrawer}
                   onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 />
@@ -464,23 +656,26 @@ export default function OfficerCommandPage() {
 
               {activeTab === "analytics" && (
                 <div className="space-y-4">
-                  <WardAnalyticsTab
-                    simRainfall={debouncedSim}
-                    refreshSignal={refreshSignal}
-                  />
-                  <div className="rounded-2xl border border-slate-200/80 bg-[#F8FBFF] p-3.5">
-                    <h3 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-[#0B2545]">
-                      Vision Gatekeeper Feed &amp; Spam Audit
-                    </h3>
-                    <CitizenFeedTab
-                      onSelectDrain={openDrainDrawer}
-                      onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-                      onInspectReport={(report) =>
-                        openEntityDrawer({ kind: "report", report })
-                      }
+                  {analyticsSub === "charts" ? (
+                    <WardAnalyticsTab
+                      simRainfall={debouncedSim}
                       refreshSignal={refreshSignal}
                     />
-                  </div>
+                  ) : (
+                    <div className="rounded-2xl border border-slate-200/80 bg-[#F8FBFF] p-3.5">
+                      <h3 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-[#0B2545]">
+                        Vision Gatekeeper Feed &amp; Spam Audit
+                      </h3>
+                      <CitizenFeedTab
+                        onSelectDrain={openDrainDrawer}
+                        onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
+                        onInspectReport={(report) =>
+                          openEntityDrawer({ kind: "report", report })
+                        }
+                        refreshSignal={refreshSignal}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

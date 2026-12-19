@@ -8,10 +8,14 @@ import { KDMC_CREWS, recommendCrewForWard } from "@/lib/crews";
 import { formatISTDateTime } from "@/lib/format";
 import type { DrainRiskItem, PriorityTier } from "@/lib/types";
 
+export type PrioritySubFilter = "ALL" | PriorityTier | "HOTSPOTS";
+
 interface PriorityZonesBoxProps {
   drains: DrainRiskItem[];
   effectiveRainfallMmHr: number;
   search: string;
+  controlledFilter?: PrioritySubFilter;
+  hideInternalFilters?: boolean;
   onSelectDrain: (drainId: string) => void;
   onAssigned: (message?: string) => void;
 }
@@ -20,10 +24,13 @@ export default function PriorityZonesBox({
   drains,
   effectiveRainfallMmHr,
   search,
+  controlledFilter,
+  hideInternalFilters = false,
   onSelectDrain,
   onAssigned,
 }: PriorityZonesBoxProps) {
-  const [tierFilter, setTierFilter] = useState<"ALL" | PriorityTier>("ALL");
+  const [tierFilter, setTierFilter] = useState<PrioritySubFilter>("ALL");
+  const activeTierFilter = controlledFilter ?? tierFilter;
   const [page, setPage] = useState(1);
   const [crewByDrain, setCrewByDrain] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -38,7 +45,11 @@ export default function PriorityZonesBox({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return drains.filter((d) => {
-      if (tierFilter !== "ALL" && d.priority_tier !== tierFilter) return false;
+      if (activeTierFilter === "HOTSPOTS") {
+        if (!d.in_hotspot) return false;
+      } else if (activeTierFilter !== "ALL" && d.priority_tier !== activeTierFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         d.code.toLowerCase().includes(q) ||
@@ -47,7 +58,7 @@ export default function PriorityZonesBox({
         (d.latest_report_ticket?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [drains, tierFilter, search]);
+  }, [drains, activeTierFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / DEFAULT_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -102,25 +113,27 @@ export default function PriorityZonesBox({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          {(["ALL", "CRITICAL", "HIGH", "ROUTINE"] as const).map((tier) => (
-            <button
-              key={tier}
-              type="button"
-              onClick={() => {
-                setTierFilter(tier);
-                setPage(1);
-              }}
-              className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
-                tierFilter === tier
-                  ? "bg-[#0B2545] text-white"
-                  : "border border-amber-200 bg-white text-[#0B2545] hover:bg-amber-100/70"
-              }`}
-            >
-              {tier}
-            </button>
-          ))}
-        </div>
+        {!hideInternalFilters && (
+          <div className="flex flex-wrap gap-1">
+            {(["ALL", "CRITICAL", "HIGH", "ROUTINE"] as const).map((tier) => (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => {
+                  setTierFilter(tier);
+                  setPage(1);
+                }}
+                className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                  activeTierFilter === tier
+                    ? "bg-[#0B2545] text-white"
+                    : "border border-amber-200 bg-white text-[#0B2545] hover:bg-amber-100/70"
+                }`}
+              >
+                {tier}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {toast && (

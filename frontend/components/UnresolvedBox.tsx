@@ -6,9 +6,13 @@ import SafePhoto from "@/components/SafePhoto";
 import { formatISTDateTime } from "@/lib/format";
 import type { ReportItem } from "@/lib/types";
 
+export type UnresolvedSubFilter = "ALL" | "AWAITING_DISPATCH" | "IN_PROGRESS";
+
 interface UnresolvedBoxProps {
   reports: ReportItem[];
   search: string;
+  controlledSubFilter?: UnresolvedSubFilter;
+  hideInternalFilters?: boolean;
   onInspectReport: (report: ReportItem) => void;
   onFocusLocation: (lat: number, lng: number) => void;
 }
@@ -16,10 +20,13 @@ interface UnresolvedBoxProps {
 export default function UnresolvedBox({
   reports,
   search,
+  controlledSubFilter,
+  hideInternalFilters = false,
   onInspectReport,
   onFocusLocation,
 }: UnresolvedBoxProps) {
-  const [subFilter, setSubFilter] = useState<"ALL" | "AWAITING_DISPATCH" | "IN_PROGRESS">("ALL");
+  const [subFilter, setSubFilter] = useState<UnresolvedSubFilter>("ALL");
+  const activeSubFilter = controlledSubFilter ?? subFilter;
   const [page, setPage] = useState(1);
 
   const unresolved = useMemo(() => {
@@ -27,9 +34,9 @@ export default function UnresolvedBox({
     return reports
       .filter((r) => {
         if (!r.is_valid || r.status === "cleared") return false;
-        if (subFilter === "AWAITING_DISPATCH" && r.status !== "verified") return false;
+        if (activeSubFilter === "AWAITING_DISPATCH" && r.status !== "verified") return false;
         if (
-          subFilter === "IN_PROGRESS" &&
+          activeSubFilter === "IN_PROGRESS" &&
           r.status !== "assigned" &&
           r.status !== "in_progress"
         ) {
@@ -46,7 +53,7 @@ export default function UnresolvedBox({
       .sort(
         (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       );
-  }, [reports, subFilter, search]);
+  }, [reports, activeSubFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(unresolved.length / DEFAULT_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -69,31 +76,33 @@ export default function UnresolvedBox({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1">
-          {(
-            [
-              ["ALL", "All Open"],
-              ["AWAITING_DISPATCH", "Needs Crew"],
-              ["IN_PROGRESS", "With Crew"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setSubFilter(key);
-                setPage(1);
-              }}
-              className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
-                subFilter === key
-                  ? "bg-[#0B2545] text-white"
-                  : "border border-rose-200 bg-white text-rose-950 hover:bg-rose-100"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {!hideInternalFilters && (
+          <div className="flex flex-wrap gap-1">
+            {(
+              [
+                ["ALL", "All Open"],
+                ["AWAITING_DISPATCH", "Needs Crew"],
+                ["IN_PROGRESS", "With Crew"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setSubFilter(key);
+                  setPage(1);
+                }}
+                className={`rounded-md px-2 py-1 text-[10px] font-bold transition ${
+                  activeSubFilter === key
+                    ? "bg-[#0B2545] text-white"
+                    : "border border-rose-200 bg-white text-rose-950 hover:bg-rose-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="mt-3 space-y-2">

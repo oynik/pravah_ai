@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import MobilePortalHeader from "@/components/MobilePortalHeader";
-import PaginationBar, { DEFAULT_PAGE_SIZE } from "@/components/PaginationBar";
+import PaginationBar from "@/components/PaginationBar";
 import SafePhoto from "@/components/SafePhoto";
 import WorkOrderCard from "@/components/WorkOrderCard";
 import { fetchMaintenancePriorities, fetchMaintenanceTasks } from "@/lib/api";
@@ -21,6 +21,7 @@ export default function WorkerAppPage() {
   const [allTasks, setAllTasks] = useState<MaintenanceTaskDetailItem[]>([]);
   const [crewFilter, setCrewFilter] = useState<string>("ALL");
   const [activeTab, setActiveTab] = useState<WorkerTab>("ordered");
+  const [pageSize, setPageSize] = useState<5 | 10>(5);
   const [fetchedKey, setFetchedKey] = useState<string | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [resolvedBanner, setResolvedBanner] =
@@ -169,31 +170,31 @@ export default function WorkerAppPage() {
       });
   }, [allTasks, crewFilter]);
 
-  const todayTotalPages = Math.max(1, Math.ceil(todaysTasks.length / DEFAULT_PAGE_SIZE));
+  const todayTotalPages = Math.max(1, Math.ceil(todaysTasks.length / pageSize));
   const safeTodayPage = Math.min(todayPage, todayTotalPages);
   const visibleToday = todaysTasks.slice(
-    (safeTodayPage - 1) * DEFAULT_PAGE_SIZE,
-    safeTodayPage * DEFAULT_PAGE_SIZE
+    (safeTodayPage - 1) * pageSize,
+    safeTodayPage * pageSize
   );
 
   const unresolvedTotalPages = Math.max(
     1,
-    Math.ceil(earlierUnresolved.length / DEFAULT_PAGE_SIZE)
+    Math.ceil(earlierUnresolved.length / pageSize)
   );
   const safeUnresolvedPage = Math.min(unresolvedPage, unresolvedTotalPages);
   const visibleUnresolved = earlierUnresolved.slice(
-    (safeUnresolvedPage - 1) * DEFAULT_PAGE_SIZE,
-    safeUnresolvedPage * DEFAULT_PAGE_SIZE
+    (safeUnresolvedPage - 1) * pageSize,
+    safeUnresolvedPage * pageSize
   );
 
   const completedTotalPages = Math.max(
     1,
-    Math.ceil(completedTasks.length / DEFAULT_PAGE_SIZE)
+    Math.ceil(completedTasks.length / pageSize)
   );
   const safeCompletedPage = Math.min(completedPage, completedTotalPages);
   const visibleCompleted = completedTasks.slice(
-    (safeCompletedPage - 1) * DEFAULT_PAGE_SIZE,
-    safeCompletedPage * DEFAULT_PAGE_SIZE
+    (safeCompletedPage - 1) * pageSize,
+    safeCompletedPage * pageSize
   );
 
   const handleUpdated = (resolvedInfo?: MaintenanceResolveResponse) => {
@@ -237,31 +238,60 @@ export default function WorkerAppPage() {
             </p>
           )}
 
-          {/* Simple Team Selector */}
-          <div className="mt-3">
-            <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
-              Select Your Team
-            </label>
-            <select
-              value={crewFilter}
-              onChange={(e) => {
-                setCrewFilter(e.target.value);
-                setTodayPage(1);
-                setUnresolvedPage(1);
-                setCompletedPage(1);
-              }}
-              className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FBFF] px-3 py-2 text-xs font-bold text-[#0B2545]"
-            >
-              <option value="ALL">All Teams ({priorities.length} open)</option>
-              <option value="ASSIGNED_ONLY">
-                Only Officer-Assigned Tasks ({priorities.filter((p) => p.assigned_crew).length})
-              </option>
-              {crewOptions.map((crew) => (
-                <option key={crew} value={crew}>
-                  {crew}
+          {/* Simple Team Selector + Per-Page Size Switch */}
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+                Select Your Team
+              </label>
+              <select
+                value={crewFilter}
+                onChange={(e) => {
+                  setCrewFilter(e.target.value);
+                  setTodayPage(1);
+                  setUnresolvedPage(1);
+                  setCompletedPage(1);
+                }}
+                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-[#F8FBFF] px-3 py-2 text-xs font-bold text-[#0B2545]"
+              >
+                <option value="ALL">All Teams ({priorities.length} open)</option>
+                <option value="ASSIGNED_ONLY">
+                  Only Officer-Assigned Tasks ({priorities.filter((p) => p.assigned_crew).length})
                 </option>
-              ))}
-            </select>
+                {crewOptions.map((crew) => (
+                  <option key={crew} value={crew}>
+                    {crew}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+                Tasks / Page
+              </label>
+              <div className="grid min-h-[44px] grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-[#F8FBFF] p-1">
+                {([5, 10] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => {
+                      setPageSize(sz);
+                      setTodayPage(1);
+                      setUnresolvedPage(1);
+                      setCompletedPage(1);
+                    }}
+                    className={`rounded-lg px-3 text-xs font-bold transition ${
+                      pageSize === sz
+                        ? "bg-[#0B2545] text-white"
+                        : "text-slate-600 hover:bg-white"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* 4 Simple Pill Tabs */}
@@ -334,7 +364,7 @@ export default function WorkerAppPage() {
                     <WorkOrderCard
                       key={item.task_id || item.drain.id}
                       item={item}
-                      rank={(safeTodayPage - 1) * DEFAULT_PAGE_SIZE + idx + 1}
+                      rank={(safeTodayPage - 1) * pageSize + idx + 1}
                       isTodayTask
                       taskAssignedAt={item.task_id ? taskById.get(item.task_id)?.created_at : null}
                       workerCoords={workerCoords}
@@ -352,6 +382,7 @@ export default function WorkerAppPage() {
                 <PaginationBar
                   currentPage={safeTodayPage}
                   totalItems={todaysTasks.length}
+                  pageSize={pageSize}
                   onPageChange={setTodayPage}
                   label="today's tasks"
                 />
@@ -375,7 +406,7 @@ export default function WorkerAppPage() {
                     <WorkOrderCard
                       key={item.task_id || item.drain.id}
                       item={item}
-                      rank={(safeUnresolvedPage - 1) * DEFAULT_PAGE_SIZE + idx + 1}
+                      rank={(safeUnresolvedPage - 1) * pageSize + idx + 1}
                       taskAssignedAt={item.task_id ? taskById.get(item.task_id)?.created_at : null}
                       workerCoords={workerCoords}
                       onRequestGps={requestGps}
@@ -392,6 +423,7 @@ export default function WorkerAppPage() {
                 <PaginationBar
                   currentPage={safeUnresolvedPage}
                   totalItems={earlierUnresolved.length}
+                  pageSize={pageSize}
                   onPageChange={setUnresolvedPage}
                   label="pending tasks"
                 />
@@ -480,6 +512,7 @@ export default function WorkerAppPage() {
                 <PaginationBar
                   currentPage={safeCompletedPage}
                   totalItems={completedTasks.length}
+                  pageSize={pageSize}
                   onPageChange={setCompletedPage}
                   label="completed tasks"
                 />

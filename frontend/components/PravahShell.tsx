@@ -138,8 +138,8 @@ export default function PravahShell({
 
   return (
     <div className="flex min-h-screen bg-[#F6FAFF] text-[#0B2545]">
-      {/* Left Minimal Water-Tech Rail */}
-      <aside className="relative hidden w-60 shrink-0 flex-col justify-between overflow-hidden border-r border-slate-200/70 bg-white lg:flex">
+      {/* Left Minimal Water-Tech Rail (Sticky while scrolling) */}
+      <aside className="hidden w-60 shrink-0 flex-col justify-between overflow-y-auto border-r border-slate-200/70 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
         <svg
           aria-hidden="true"
           viewBox="0 0 240 120"

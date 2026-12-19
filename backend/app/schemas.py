@@ -172,6 +172,43 @@ class MaintenanceAssignReportRequest(BaseModel):
     assigned_crew: str = Field(min_length=2, max_length=120)
 
 
+class MaintenanceAssignCollectiveRequest(BaseModel):
+    report_ids: list[str] = Field(min_length=1)
+    assigned_crew: str = Field(min_length=2, max_length=120)
+
+
+class CollectiveClusterItem(BaseModel):
+    collective_id: str
+    area_label: str
+    center_lat: float
+    center_lng: float
+    report_count: int
+    max_severity: int
+    nearest_drain_id: str | None = None
+    nearest_drain_code: str | None = None
+    nearest_drain_name: str | None = None
+    nearest_drain_distance_m: float | None = None
+    recommended_ward: str
+    recommended_action: str
+    recommended_crew: str
+    recommended_tier: Literal["CRITICAL", "HIGH", "ROUTINE"]
+    reports: list[ReportItem]
+
+
+class CollectivesResponse(BaseModel):
+    collectives: list[CollectiveClusterItem]
+    total_pending_reports: int
+
+
+class MaintenanceAssignCollectiveResponse(BaseModel):
+    drain_id: str
+    drain_code: str
+    assigned_crew: str
+    created_task_ids: list[str]
+    task_count: int
+    message: str
+
+
 class MaintenancePriorityItem(BaseModel):
     drain: DrainRiskItem
     required_equipment: str
@@ -180,6 +217,13 @@ class MaintenancePriorityItem(BaseModel):
     assigned_crew: str | None = None
     task_status: str | None = None
     started_at: str | None = None
+    report_id: str | None = None
+    ticket_code: str | None = None
+    report_lat: float | None = None
+    report_lng: float | None = None
+    report_created_at: str | None = None
+    estimated_depth: str | None = None
+    report_ai_summary: str | None = None
 
 
 class MaintenancePrioritiesResponse(BaseModel):
@@ -197,6 +241,8 @@ class MaintenanceResolveResponse(BaseModel):
     task: dict[str, Any]
     updated_drain: DrainRiskItem
     cleanup_verdict: CleanupVerdict
+    location_verification: dict[str, Any] | None = None
+    remaining_open_tasks: int = 0
     message: str
 
 

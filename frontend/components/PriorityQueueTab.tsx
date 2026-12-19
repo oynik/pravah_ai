@@ -2,28 +2,26 @@
 
 import { useMemo, useState } from "react";
 import SafePhoto from "@/components/SafePhoto";
-import { assignCrew, assignCrewToReport } from "@/lib/api";
+import { assignCollective, assignCrew } from "@/lib/api";
+import { KDMC_CREWS, recommendCrewForWard } from "@/lib/crews";
 import { formatISTDateTime } from "@/lib/format";
-import type { DrainRiskItem, PriorityTier, ReportItem } from "@/lib/types";
+import type {
+  CollectiveClusterItem,
+  DrainRiskItem,
+  PriorityTier,
+} from "@/lib/types";
 
 interface PriorityQueueTabProps {
   drains: DrainRiskItem[];
-  reports?: ReportItem[];
+  collectives?: CollectiveClusterItem[];
   onSelectDrain: (drainId: string) => void;
   onFocusLocation?: (lat: number, lng: number) => void;
   onAssigned: () => void;
 }
 
-const CREWS = [
-  "Jetting Unit Alpha",
-  "Desilting Crew Bravo",
-  "Rapid Response Charlie",
-  "Kalyan East Squad",
-];
-
 export default function PriorityQueueTab({
   drains,
-  reports = [],
+  collectives = [],
   onSelectDrain,
   onFocusLocation,
   onAssigned,
@@ -31,7 +29,8 @@ export default function PriorityQueueTab({
   const [tierFilter, setTierFilter] = useState<"ALL" | PriorityTier>("ALL");
   const [search, setSearch] = useState("");
   const [crewByDrain, setCrewByDrain] = useState<Record<string, string>>({});
-  const [crewByReport, setCrewByReport] = useState<Record<string, string>>({});
+  const [crewByCollective, setCrewByCollective] = useState<Record<string, string>>({});
+  const [expandedCollective, setExpandedCollective] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -48,22 +47,20 @@ export default function PriorityQueueTab({
     });
   }, [drains, tierFilter, search]);
 
-  const unmappedActiveReports = useMemo(() => {
+  const filteredCollectives = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return reports.filter((r) => {
-      if (!r.is_valid || r.status === "cleared") return false;
-      if (!r.is_unmapped_zone && r.drain_id) return false;
-      if (!q) return true;
-      return (
-        r.ticket_code.toLowerCase().includes(q) ||
-        r.ai_summary.toLowerCase().includes(q) ||
-        r.detected_cause.toLowerCase().includes(q)
-      );
-    });
-  }, [reports, search]);
+    if (!q) return collectives;
+    return collectives.filter(
+      (c) =>
+        c.area_label.toLowerCase().includes(q) ||
+        c.recommended_ward.toLowerCase().includes(q) ||
+        c.reports.some((r) => r.ticket_code.toLowerCase().includes(q))
+    );
+  }, [collectives, search]);
 
   const handleAssign = async (drain: DrainRiskItem) => {
-    const crew = crewByDrain[drain.id] || drain.assigned_crew || CREWS[0];
+    const rec = recommendCrewForWard(drain.ward, drain.priority_tier);
+    const crew = crewByDrain[drain.id] || (drain.assigned_crew && KDMC_CREWS.includes(drain.assigned_crew) ? drain.assigned_crew : rec);
     setBusyId(drain.id);
     setToast(null);
     try {
@@ -77,16 +74,21 @@ export default function PriorityQueueTab({
     }
   };
 
-  const handleAssignUnmapped = async (rep: ReportItem) => {
-    const crew = crewByReport[rep.id] || CREWS[0];
-    setBusyId(rep.id);
+  const handleAssignCollective = async (col: CollectiveClusterItem) => {
+    const crew = crewByCollective[col.collective_id] || col.recommended_crew;
+    setBusyId(col.collective_id);
     setToast(null);
     try {
-      const res = await assignCrewToReport(rep.id, crew);
+      const res = await assignCollective(
+        col.reports.map((r) => r.id),
+        crew
+      );
       setToast(res.message);
       onAssigned();
     } catch (err) {
-      setToast(err instanceof Error ? err.message : "Failed to map & assign crew");
+      setToast(
+        err instanceof Error ? err.message : "Failed to dispatch collective"
+      );
     } finally {
       setBusyId(null);
     }
@@ -100,7 +102,7 @@ export default function PriorityQueueTab({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search drain code, name, or ward..."
+          placeholder="Search drain, ward, or ticket ID..."
           className="w-full rounded-lg border border-slate-200 bg-[#F8FAFC] px-3 py-1.5 text-xs text-[#0F172A] placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
         />
         <div className="flex flex-wrap gap-1.5">
@@ -127,93 +129,150 @@ export default function PriorityQueueTab({
         </div>
       )}
 
-      {/* Ranked Drain Cards + Active Unmapped Citizen Alerts */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
-        {tierFilter === "ALL" && unmappedActiveReports.length > 0 && (
-          <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-2.5">
+      <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+        {/* Collective Citizen Cluster Review Cards */}
+        {tierFilter === "ALL" && filteredCollectives.length > 0 && (
+          <div className="space-y-2.5 rounded-xl border border-violet-200 bg-violet-50/60 p-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wide text-violet-900">
-                Unmapped Citizen Alerts ({unmappedActiveReports.length})
+                Pending Area Collectives ({filteredCollectives.length})
               </span>
               <span className="text-[10px] font-medium text-violet-700">
-                &gt;300m • Tap to locate or assign
+                1 click → N worker tasks
               </span>
             </div>
-            <div className="max-h-64 space-y-2 overflow-y-auto pr-0.5">
-              {unmappedActiveReports.map((rep) => {
-                const selectedUnmappedCrew = crewByReport[rep.id] || CREWS[0];
-                return (
-                  <div
-                    key={rep.id}
-                    onClick={() => onFocusLocation?.(rep.lat, rep.lng)}
-                    className="cursor-pointer rounded-lg border border-violet-200 bg-white p-2 shadow-xs transition hover:border-violet-400"
-                  >
-                    <div className="flex gap-2.5">
-                      <SafePhoto
-                        src={rep.image_url}
-                        alt={rep.ticket_code}
-                        className="h-14 w-14 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
-                        fallbackText="No img"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[11px] font-bold text-[#0F172A]">
-                            {rep.ticket_code}
-                          </span>
-                          <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">
-                            Sev {rep.severity}/5 • {rep.estimated_depth}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-700">
-                          {rep.ai_summary}
-                        </p>
-                        <div className="mt-0.5 flex items-center justify-between text-[10px] text-slate-500">
-                          <span>
-                            {rep.distance_to_drain_m !== null
-                              ? `${Math.round(rep.distance_to_drain_m)}m away`
-                              : "Unmapped"}
-                          </span>
-                          <span>{formatISTDateTime(rep.created_at)}</span>
-                        </div>
-                      </div>
-                    </div>
 
-                    <div
-                      className="mt-2 flex items-center gap-1.5 border-t border-violet-100 pt-1.5"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <select
-                        value={selectedUnmappedCrew}
-                        onChange={(e) =>
-                          setCrewByReport((prev) => ({
-                            ...prev,
-                            [rep.id]: e.target.value,
-                          }))
-                        }
-                        className="flex-1 rounded-md border border-slate-200 bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#0F172A]"
-                      >
-                        {CREWS.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+            {filteredCollectives.map((col) => {
+              const selectedCrew =
+                crewByCollective[col.collective_id] || col.recommended_crew;
+              const isExpanded = expandedCollective[col.collective_id] ?? true;
+
+              return (
+                <div
+                  key={col.collective_id}
+                  className="rounded-xl border border-violet-200 bg-white p-3 shadow-xs"
+                >
+                  <div
+                    onClick={() => onFocusLocation?.(col.center_lat, col.center_lng)}
+                    className="cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-violet-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                            {col.report_count} Report{col.report_count > 1 ? "s" : ""} Grouped
+                          </span>
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            Max Sev {col.max_severity}/5
+                          </span>
+                        </div>
+                        <h4 className="mt-1 text-xs font-bold text-[#0F172A]">
+                          {col.area_label}
+                        </h4>
+                      </div>
                       <button
                         type="button"
-                        disabled={busyId === rep.id}
-                        onClick={() => handleAssignUnmapped(rep)}
-                        className="rounded-md bg-violet-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-800 disabled:opacity-50"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedCollective((prev) => ({
+                            ...prev,
+                            [col.collective_id]: !isExpanded,
+                          }));
+                        }}
+                        className="rounded border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
                       >
-                        {busyId === rep.id ? "..." : "Map & Assign"}
+                        {isExpanded ? "Hide" : "Review"}
                       </button>
                     </div>
+
+                    {/* AI Ward & Action Recommendation */}
+                    <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50/70 p-2 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-bold text-sky-900">
+                          AI Nearest Ward: {col.recommended_ward}
+                        </span>
+                        {col.nearest_drain_distance_m !== null && (
+                          <span className="font-mono text-[10px] text-sky-700">
+                            {Math.round(col.nearest_drain_distance_m)}m to {col.nearest_drain_code}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-slate-700">
+                        <span className="font-semibold">Recommended Action:</span>{" "}
+                        {col.recommended_action}
+                      </div>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  {/* Individual Reports Inside Collective */}
+                  {isExpanded && (
+                    <div className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                      {col.reports.map((rep) => (
+                        <div
+                          key={rep.id}
+                          onClick={() => onFocusLocation?.(rep.lat, rep.lng)}
+                          className="flex cursor-pointer gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] p-1.5 hover:border-violet-300"
+                        >
+                          <SafePhoto
+                            src={rep.image_url}
+                            alt={rep.ticket_code}
+                            className="h-11 w-11 shrink-0 rounded object-cover bg-slate-100"
+                            fallbackText="Img"
+                          />
+                          <div className="min-w-0 flex-1 text-[10px]">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono font-bold text-[#0F172A]">
+                                {rep.ticket_code}
+                              </span>
+                              <span className="text-slate-500">
+                                {formatISTDateTime(rep.created_at)}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 line-clamp-1 text-slate-700">
+                              Sev {rep.severity}/5 ({rep.estimated_depth}) • {rep.ai_summary}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Proper Dispatch Crew Dropdown + Collective Dispatch Button */}
+                  <div className="mt-2.5 flex flex-col gap-1.5 border-t border-slate-100 pt-2 sm:flex-row sm:items-center">
+                    <select
+                      value={selectedCrew}
+                      onChange={(e) =>
+                        setCrewByCollective((prev) => ({
+                          ...prev,
+                          [col.collective_id]: e.target.value,
+                        }))
+                      }
+                      className="flex-1 rounded-md border border-slate-200 bg-[#F8FAFC] px-2 py-1.5 text-[11px] font-medium text-[#0F172A]"
+                    >
+                      {KDMC_CREWS.map((crew) => (
+                        <option key={crew} value={crew}>
+                          {crew === col.recommended_crew ? `★ ${crew} (AI Rec)` : crew}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={busyId === col.collective_id}
+                      onClick={() => handleAssignCollective(col)}
+                      className="rounded-md bg-violet-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-violet-800 disabled:opacity-50"
+                    >
+                      {busyId === col.collective_id
+                        ? "Dispatching..."
+                        : `Dispatch (${col.report_count} Task${col.report_count > 1 ? "s" : ""})`}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
+        {/* Ranked Drain Cards */}
         {filtered.map((drain, idx) => {
           const borderColor =
             drain.priority_tier === "CRITICAL"
@@ -222,8 +281,12 @@ export default function PriorityQueueTab({
                 ? "border-l-[#D97706]"
                 : "border-l-[#059669]";
 
+          const recCrew = recommendCrewForWard(drain.ward, drain.priority_tier);
           const selectedCrew =
-            crewByDrain[drain.id] || drain.assigned_crew || CREWS[0];
+            crewByDrain[drain.id] ||
+            (drain.assigned_crew && KDMC_CREWS.includes(drain.assigned_crew)
+              ? drain.assigned_crew
+              : recCrew);
 
           return (
             <div
@@ -326,9 +389,9 @@ export default function PriorityQueueTab({
                   }
                   className="flex-1 rounded-md border border-slate-200 bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#0F172A]"
                 >
-                  {CREWS.map((c) => (
+                  {KDMC_CREWS.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {c === recCrew ? `★ ${c}` : c}
                     </option>
                   ))}
                 </select>

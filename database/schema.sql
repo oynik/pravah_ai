@@ -65,6 +65,7 @@ CREATE INDEX IF NOT EXISTS idx_reports_ticket_code ON citizen_reports(ticket_cod
 CREATE TABLE IF NOT EXISTS maintenance_tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     drain_id UUID NOT NULL REFERENCES drains(id) ON DELETE CASCADE,
+    report_id UUID REFERENCES citizen_reports(id) ON DELETE SET NULL,
     assigned_crew TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'assigned', 'in_progress', 'resolved')),
     mpi_at_dispatch DOUBLE PRECISION,
@@ -75,6 +76,7 @@ CREATE TABLE IF NOT EXISTS maintenance_tasks (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_drain_id ON maintenance_tasks(drain_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_report_id ON maintenance_tasks(report_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON maintenance_tasks(status);
 
 -- 5. WEATHER CACHE (Key-Value Fail-Safe for Open-Meteo Telemetry)

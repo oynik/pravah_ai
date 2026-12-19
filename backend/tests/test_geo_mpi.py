@@ -295,3 +295,110 @@ def test_cleanup_gatekeeper_deterministic_guardrails(monkeypatch) -> None:
     clean_v = gk.verify_cleanup_proof(b"dummy-bytes", "image/jpeg")
     assert clean_v.is_cleaned is True
     assert clean_v.residual_blockage_pct == 10
+
+
+def test_recommend_dispatch_for_cluster() -> None:
+    from app.services.mpi_engine import KDMC_CREW_ROSTER, recommend_dispatch_for_cluster
+
+    urgent = recommend_dispatch_for_cluster("Ward A - Kalyan West", max_severity=4, report_count=1)
+    assert urgent["recommended_tier"] == "CRITICAL"
+    assert "Jetting" in urgent["recommended_action"]
+    assert urgent["recommended_crew"] in KDMC_CREW_ROSTER
+    assert "Ward A" in urgent["recommended_crew"]
+
+    cluster_urgent = recommend_dispatch_for_cluster("Ward B - Kalyan East", max_severity=2, report_count=5)
+    assert cluster_urgent["recommended_tier"] == "CRITICAL"
+    assert "Ward B" in cluster_urgent["recommended_crew"]
+    assert cluster_urgent["recommended_crew"] in KDMC_CREW_ROSTER
+
+    moderate = recommend_dispatch_for_cluster("Ward D - Dombivli East", max_severity=2, report_count=2)
+    assert moderate["recommended_tier"] == "HIGH"
+    assert "Desilting" in moderate["recommended_action"]
+    assert moderate["recommended_crew"] in KDMC_CREW_ROSTER
+
+    routine = recommend_dispatch_for_cluster("Ward E - Shahad & Ambivli", max_severity=1, report_count=1)
+    assert routine["recommended_tier"] == "ROUTINE"
+    assert routine["recommended_crew"] in KDMC_CREW_ROSTER
+
+
+def test_verify_worker_location(monkeypatch) -> None:
+    import asyncio
+    from app.services import geo_math
+
+    class _FakeResponse:
+        def __init__(self, payload: dict) -> None:
+            self.status_code = 200
+            self._payload = payload
+
+        def json(self) -> dict:
+            return self._payload
+
+    def _mock_ip_lookup(payload: dict):
+        class _FakeAsyncClient:
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb) -> None:
+                return None
+
+            async def get(self, url: str) -> _FakeResponse:
+                return _FakeResponse(payload)
+
+        monkeypatch.setattr(geo_math.httpx, "AsyncClient", _FakeAsyncClient)
+
+    site_lat, site_lng = 19.2403, 73.1305
+
+    # 1. Foreign VPN IP blocked even with on-site GPS
+    _mock_ip_lookup({
+        "success": True,
+        "ip": "44.200.10.5",
+        "city": "Ashburn",
+        "region": "Virginia",
+        "country_code": "US",
+        "latitude": 39.0438,
+        "longitude": -77.4874,
+    })
+    vpn_res = asyncio.run(
+        geo_math.verify_worker_location("44.200.10.5", site_lat, site_lng, site_lat, site_lng)
+    )
+    assert vpn_res["verified"] is False
+    assert vpn_res["ip_country_code"] == "US"
+    assert "India service region" in vpn_res["reason"]
+
+    # 2. Missing GPS coordinates blocked even from Indian IP
+    _mock_ip_lookup({
+        "success": True,
+        "ip": "182.66.212.70",
+        "city": "Kalyan",
+        "region": "Maharashtra",
+        "country_code": "IN",
+        "latitude": 19.24,
+        "longitude": 73.13,
+    })
+    no_gps_res = asyncio.run(
+        geo_math.verify_worker_location("182.66.212.70", site_lat, site_lng, None, None)
+    )
+    assert no_gps_res["verified"] is False
+    assert no_gps_res["gps_distance_m"] is None
+    assert "GPS coordinates are required" in no_gps_res["reason"]
+
+    # 3. Far GPS (>1500m) rejected
+    far_res = asyncio.run(
+        geo_math.verify_worker_location("182.66.212.70", site_lat, site_lng, 19.2183, 73.0867)
+    )
+    assert far_res["verified"] is False
+    assert far_res["gps_distance_m"] is not None
+    assert far_res["gps_distance_m"] > 1500.0
+    assert "away from the reported site" in far_res["reason"]
+
+    # 4. Indian IP + on-site GPS (within 1500m) approved
+    ok_res = asyncio.run(
+        geo_math.verify_worker_location("182.66.212.70", site_lat, site_lng, 19.2410, 73.1310)
+    )
+    assert ok_res["verified"] is True
+    assert ok_res["gps_distance_m"] is not None
+    assert ok_res["gps_distance_m"] <= 1500.0
+    assert ok_res["worker_ip"] == "182.66.212.70"

@@ -118,20 +118,30 @@ def run_smoke_test(base_url: str, full_lifecycle: bool = False) -> None:
         assert rt.json()["report"]["ticket_code"] == ticket
         print(f"[PASS] GET /api/reports & /{{ticket}} -> blocked_spam_count={rep_list['blocked_spam_count']}")
 
-        # 8. GET /api/maintenance/priorities
+        # 8. GET /api/maintenance/priorities & /api/maintenance/collectives
         rm = client.get(f"{base}/api/maintenance/priorities", params={"sim_rainfall": 95})
         rm.raise_for_status()
         priorities = rm.json()["priorities"]
-        assert len(priorities) == 40
+        assert len(priorities) >= 40
         assert priorities[0]["drain"]["mpi_score"] >= priorities[-1]["drain"]["mpi_score"]
-        print(f"[PASS] GET /api/maintenance/priorities -> #1={priorities[0]['drain']['code']} (MPI={priorities[0]['drain']['mpi_score']})")
+        print(f"[PASS] GET /api/maintenance/priorities -> count={len(priorities)}, #1={priorities[0]['drain']['code']} (MPI={priorities[0]['drain']['mpi_score']})")
+
+        rc = client.get(f"{base}/api/maintenance/collectives")
+        rc.raise_for_status()
+        coll_data = rc.json()
+        assert "collectives" in coll_data and "total_pending_reports" in coll_data
+        print(f"[PASS] GET /api/maintenance/collectives -> {len(coll_data['collectives'])} groups ({coll_data['total_pending_reports']} pending)")
 
         if full_lifecycle:
-            # Exercise assign -> start -> resolve on the lowest-impact drain so demo hotspots stay intact
-            target_id = priorities[-1]["drain"]["id"]
+            # Exercise assign -> start -> GPS check -> Vision Gatekeeper on lowest-impact drain
+            target_item = priorities[-1]
+            target_id = target_item["drain"]["id"]
+            target_lat = target_item.get("report_lat") or target_item["drain"]["lat"]
+            target_lng = target_item.get("report_lng") or target_item["drain"]["lng"]
+
             ra_assign = client.post(
                 f"{base}/api/maintenance/assign",
-                json={"drain_id": target_id, "assigned_crew": "Smoke-Test Crew A"},
+                json={"drain_id": target_id, "assigned_crew": "Ward A (Kalyan West) — Desilting Crew 1"},
             )
             ra_assign.raise_for_status()
             task_id = ra_assign.json()["task"]["id"]
@@ -140,9 +150,26 @@ def run_smoke_test(base_url: str, full_lifecycle: bool = False) -> None:
             r_start.raise_for_status()
             assert r_start.json()["task"]["status"] == "in_progress"
 
+            r_far = client.patch(
+                f"{base}/api/maintenance/tasks/{task_id}/resolve",
+                data={
+                    "worker_notes": "Attempt remote upload",
+                    "worker_lat": "19.0760",
+                    "worker_lng": "72.8777",
+                },
+                files={"after_image": ("fake_proof.png", make_solid_png((20, 140, 80)), "image/png")},
+            )
+            assert r_far.status_code == 422, f"Expected 422 rejection for far GPS, got {r_far.status_code}"
+            assert r_far.json()["detail"]["code"] == "WORKER_LOCATION_MISMATCH"
+            print("[PASS] Worker Location Gatekeeper blocked remote upload -> 422 WORKER_LOCATION_MISMATCH")
+
             r_res = client.patch(
-                f"{base}/api/maintenance/{target_id}/resolve",
-                data={"worker_notes": "Attempt fake blank upload"},
+                f"{base}/api/maintenance/tasks/{task_id}/resolve",
+                data={
+                    "worker_notes": "Attempt fake blank upload",
+                    "worker_lat": str(target_lat),
+                    "worker_lng": str(target_lng),
+                },
                 files={"after_image": ("fake_proof.png", make_solid_png((20, 140, 80)), "image/png")},
             )
             assert r_res.status_code == 422, f"Expected 422 rejection for fake proof, got {r_res.status_code}"

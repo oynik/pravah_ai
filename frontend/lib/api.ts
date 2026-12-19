@@ -1,10 +1,12 @@
 import type {
   AnalyticsSummaryResponse,
   CleanupVerdict,
+  CollectivesResponse,
   DrainDetailResponse,
   DrainsRiskResponse,
   HealthResponse,
   HotspotsResponse,
+  MaintenanceAssignCollectiveResponse,
   MaintenancePrioritiesResponse,
   MaintenanceResolveResponse,
   MaintenanceTaskResponse,
@@ -178,6 +180,24 @@ export function assignCrewToReport(
   });
 }
 
+export function fetchCollectives(): Promise<CollectivesResponse> {
+  return requestJson<CollectivesResponse>("/api/maintenance/collectives");
+}
+
+export function assignCollective(
+  reportIds: string[],
+  assignedCrew: string
+): Promise<MaintenanceAssignCollectiveResponse> {
+  return requestJson<MaintenanceAssignCollectiveResponse>(
+    "/api/maintenance/assign-collective",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ report_ids: reportIds, assigned_crew: assignedCrew }),
+    }
+  );
+}
+
 export function startMaintenanceTask(taskId: string): Promise<MaintenanceTaskResponse> {
   return requestJson<MaintenanceTaskResponse>(
     `/api/maintenance/${encodeURIComponent(taskId)}/start`,
@@ -188,18 +208,27 @@ export function startMaintenanceTask(taskId: string): Promise<MaintenanceTaskRes
 export function resolveMaintenanceDrain(
   drainId: string,
   afterImage: File,
-  workerNotes: string
+  workerNotes: string,
+  workerLat?: number | null,
+  workerLng?: number | null,
+  taskId?: string | null
 ): Promise<MaintenanceResolveResponse> {
   const form = new FormData();
   form.append("after_image", afterImage);
   form.append("worker_notes", workerNotes);
-  return requestJson<MaintenanceResolveResponse>(
-    `/api/maintenance/${encodeURIComponent(drainId)}/resolve`,
-    {
-      method: "PATCH",
-      body: form,
-    }
-  );
+  if (workerLat !== undefined && workerLat !== null) {
+    form.append("worker_lat", String(workerLat));
+  }
+  if (workerLng !== undefined && workerLng !== null) {
+    form.append("worker_lng", String(workerLng));
+  }
+  const path = taskId
+    ? `/api/maintenance/tasks/${encodeURIComponent(taskId)}/resolve`
+    : `/api/maintenance/${encodeURIComponent(drainId)}/resolve`;
+  return requestJson<MaintenanceResolveResponse>(path, {
+    method: "PATCH",
+    body: form,
+  });
 }
 
 export function fetchAnalyticsSummary(

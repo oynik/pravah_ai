@@ -168,6 +168,45 @@ export interface MaintenancePriorityItem {
   assigned_crew: string | null;
   task_status: string | null;
   started_at: string | null;
+  report_id?: string | null;
+  ticket_code?: string | null;
+  report_lat?: number | null;
+  report_lng?: number | null;
+  report_created_at?: string | null;
+  estimated_depth?: string | null;
+  report_ai_summary?: string | null;
+}
+
+export interface CollectiveClusterItem {
+  collective_id: string;
+  area_label: string;
+  center_lat: number;
+  center_lng: number;
+  report_count: number;
+  max_severity: number;
+  nearest_drain_id: string | null;
+  nearest_drain_code: string | null;
+  nearest_drain_name: string | null;
+  nearest_drain_distance_m: number | null;
+  recommended_ward: string;
+  recommended_action: string;
+  recommended_crew: string;
+  recommended_tier: PriorityTier;
+  reports: ReportItem[];
+}
+
+export interface CollectivesResponse {
+  collectives: CollectiveClusterItem[];
+  total_pending_reports: number;
+}
+
+export interface MaintenanceAssignCollectiveResponse {
+  drain_id: string;
+  drain_code: string;
+  assigned_crew: string;
+  created_task_ids: string[];
+  task_count: number;
+  message: string;
 }
 
 export interface MaintenancePrioritiesResponse {
@@ -179,6 +218,7 @@ export interface MaintenanceTaskResponse {
   task: {
     id: string;
     drain_id: string;
+    report_id?: string | null;
     assigned_crew: string;
     status: string;
     mpi_at_dispatch?: number | null;
@@ -198,11 +238,24 @@ export interface CleanupVerdict {
   ai_summary: string;
 }
 
+export interface LocationVerificationInfo {
+  worker_ip?: string;
+  ip_city?: string;
+  ip_region?: string;
+  ip_country_code?: string;
+  ip_distance_km?: number | null;
+  gps_distance_m?: number | null;
+  verified: boolean;
+  reason: string;
+}
+
 export interface MaintenanceResolveResponse {
   drain_id: string;
   task: MaintenanceTaskResponse["task"];
   updated_drain: DrainRiskItem;
   cleanup_verdict: CleanupVerdict;
+  location_verification?: LocationVerificationInfo | null;
+  remaining_open_tasks: number;
   message: string;
 }
 

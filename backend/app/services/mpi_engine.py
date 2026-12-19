@@ -260,3 +260,67 @@ def evaluate_all_drains_state(
         "valid_reports": valid_reports,
         "inference_ms": inference_ms,
     }
+
+
+KDMC_CREW_ROSTER: list[str] = [
+    "Ward A (Kalyan West) — Desilting Crew 1",
+    "Ward A (Kalyan West) — Jetting Suction Unit",
+    "Ward B (Kalyan East) — Desilting Crew 2",
+    "Ward B (Kalyan East) — Nallah Rapid Squad",
+    "Ward C (Dombivli West) — Creek & Culvert Crew",
+    "Ward D (Dombivli East) — MIDC Rapid Response",
+    "Ward E (Shahad & Ambivli) — Underpass Unit",
+    "KDMC Central — Emergency Heavy Vacuum Truck",
+]
+
+
+def recommend_dispatch_for_cluster(
+    ward: str,
+    max_severity: int,
+    report_count: int,
+) -> dict[str, str]:
+    """Deterministically recommend municipal action, priority tier, and ward crew."""
+    is_urgent = max_severity >= 4 or (max_severity >= 3 and report_count >= 3) or report_count >= 5
+    is_moderate = max_severity >= 2 or report_count >= 2
+
+    if is_urgent:
+        tier = "CRITICAL"
+        action = "Dispatch Immediate Jetting / Suction Truck"
+    elif is_moderate:
+        tier = "HIGH"
+        action = "Schedule Pre-Monsoon Desilting Crew"
+    else:
+        tier = "ROUTINE"
+        action = "Standard Grate Check & Preventive Log"
+
+    w = ward.lower()
+    if "ward a" in w or "kalyan west" in w:
+        crew = (
+            "Ward A (Kalyan West) — Jetting Suction Unit"
+            if is_urgent
+            else "Ward A (Kalyan West) — Desilting Crew 1"
+        )
+    elif "ward b" in w or "kalyan east" in w:
+        crew = (
+            "Ward B (Kalyan East) — Nallah Rapid Squad"
+            if is_urgent
+            else "Ward B (Kalyan East) — Desilting Crew 2"
+        )
+    elif "ward c" in w or "dombivli west" in w:
+        crew = "Ward C (Dombivli West) — Creek & Culvert Crew"
+    elif "ward d" in w or "dombivli east" in w:
+        crew = "Ward D (Dombivli East) — MIDC Rapid Response"
+    elif "ward e" in w or "shahad" in w or "ambivli" in w:
+        crew = "Ward E (Shahad & Ambivli) — Underpass Unit"
+    else:
+        crew = (
+            "KDMC Central — Emergency Heavy Vacuum Truck"
+            if is_urgent
+            else "Ward A (Kalyan West) — Desilting Crew 1"
+        )
+
+    return {
+        "recommended_tier": tier,
+        "recommended_action": action,
+        "recommended_crew": crew,
+    }

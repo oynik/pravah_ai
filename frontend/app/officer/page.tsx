@@ -8,8 +8,14 @@ import Navbar from "@/components/Navbar";
 import PriorityQueueTab from "@/components/PriorityQueueTab";
 import WardAnalyticsTab from "@/components/WardAnalyticsTab";
 import WeatherSimBar from "@/components/WeatherSimBar";
-import { fetchDrainsRisk, fetchHotspots, fetchReports } from "@/lib/api";
+import {
+  fetchCollectives,
+  fetchDrainsRisk,
+  fetchHotspots,
+  fetchReports,
+} from "@/lib/api";
 import type {
+  CollectiveClusterItem,
   DrainRiskItem,
   DrainRiskKPIs,
   HotspotCluster,
@@ -35,6 +41,7 @@ export default function OfficerCommandPage() {
   const [drains, setDrains] = useState<DrainRiskItem[]>([]);
   const [clusters, setClusters] = useState<HotspotCluster[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
+  const [collectives, setCollectives] = useState<CollectiveClusterItem[]>([]);
   const [selectedDrainId, setSelectedDrainId] = useState<string | null>(null);
   const [focusLocation, setFocusLocation] = useState<{
     lat: number;
@@ -59,13 +66,19 @@ export default function OfficerCommandPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchDrainsRisk(debouncedSim), fetchHotspots(), fetchReports(false)])
-      .then(([riskRes, hotspotRes, reportsRes]) => {
+    Promise.all([
+      fetchDrainsRisk(debouncedSim),
+      fetchHotspots(),
+      fetchReports(false),
+      fetchCollectives(),
+    ])
+      .then(([riskRes, hotspotRes, reportsRes, collectivesRes]) => {
         if (!active) return;
         setKpis(riskRes.kpis);
         setDrains(riskRes.drains);
         setClusters(hotspotRes.clusters);
         setReports(reportsRes.reports);
+        setCollectives(collectivesRes.collectives);
         setErrorMsg(null);
       })
       .catch((err) => {
@@ -171,7 +184,7 @@ export default function OfficerCommandPage() {
             {activeTab === "queue" && (
               <PriorityQueueTab
                 drains={drains}
-                reports={reports}
+                collectives={collectives}
                 onSelectDrain={(id) => setSelectedDrainId(id)}
                 onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 onAssigned={triggerRefresh}

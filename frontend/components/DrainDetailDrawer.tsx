@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import SafePhoto from "@/components/SafePhoto";
 import { assignCrew, fetchDrainDetail } from "@/lib/api";
+import { KDMC_CREWS, recommendCrewForWard } from "@/lib/crews";
 import { formatISTDate, formatISTDateTime } from "@/lib/format";
 import type { DrainDetailResponse, DrainRiskItem } from "@/lib/types";
 
@@ -12,13 +13,6 @@ interface DrainDetailDrawerProps {
   onClose: () => void;
   onAssigned: () => void;
 }
-
-const CREW_OPTIONS = [
-  "Jetting Unit Alpha",
-  "Desilting Crew Bravo",
-  "Rapid Response Charlie",
-  "Kalyan East Squad",
-];
 
 function ScoreBar({
   label,
@@ -81,8 +75,11 @@ function DrainDetailDrawerContent({
 }) {
   const [detail, setDetail] = useState<DrainDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const recommendedCrew = recommendCrewForWard(drain.ward, drain.priority_tier);
   const [selectedCrew, setSelectedCrew] = useState(
-    drain.assigned_crew || CREW_OPTIONS[0]
+    drain.assigned_crew && KDMC_CREWS.includes(drain.assigned_crew)
+      ? drain.assigned_crew
+      : recommendedCrew
   );
   const [assigning, setAssigning] = useState(false);
   const [assignMsg, setAssignMsg] = useState<string | null>(null);
@@ -321,9 +318,9 @@ function DrainDetailDrawerContent({
                 onChange={(e) => setSelectedCrew(e.target.value)}
                 className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A]"
               >
-                {CREW_OPTIONS.map((crew) => (
+                {KDMC_CREWS.map((crew) => (
                   <option key={crew} value={crew}>
-                    {crew}
+                    {crew === recommendedCrew ? `★ ${crew} (Recommended)` : crew}
                   </option>
                 ))}
               </select>

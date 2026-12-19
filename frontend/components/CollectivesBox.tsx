@@ -67,7 +67,7 @@ export default function CollectivesBox({
   if (filtered.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-sky-300 bg-[#F0F7FF] p-3.5">
+    <section className="rounded-2xl border border-sky-200/80 bg-[#F2F7FF] p-4 shadow-[0_1px_6px_rgba(11,37,69,0.02)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#0B2545]">

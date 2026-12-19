@@ -1,175 +1,193 @@
 "use client";
 
+import { useState } from "react";
 import type { DrainRiskKPIs } from "@/lib/types";
 
 interface WeatherSimBarProps {
   kpis: DrainRiskKPIs | null;
   simRainfall: number | null;
+  pendingCount?: number;
   onSimChange: (val: number | null) => void;
   isUpdating: boolean;
 }
 
 const PRESETS = [
-  { label: "Live Weather", value: null },
-  { label: "Light (20 mm)", value: 20 },
-  { label: "Heavy (65 mm)", value: 65 },
-  { label: "Cloudburst (95 mm)", value: 95 },
-  { label: "Extreme (120 mm)", value: 120 },
+  { label: "Live", value: null },
+  { label: "20 mm", value: 20 },
+  { label: "65 mm", value: 65 },
+  { label: "95 mm", value: 95 },
+  { label: "120 mm", value: 120 },
 ];
 
 export default function WeatherSimBar({
   kpis,
   simRainfall,
+  pendingCount = 0,
   onSimChange,
   isUpdating,
 }: WeatherSimBarProps) {
+  const [showSimControls, setShowSimControls] = useState(false);
+
   const effectiveRain =
     simRainfall !== null ? simRainfall : (kpis?.live_rainfall_mm_hr ?? 0);
   const rainEscalated = effectiveRain >= 20;
+  const criticalCount = kpis?.critical_count ?? 0;
+  const highCount = kpis?.high_count ?? 0;
+
+  let headline = "KDMC Drainage Network Operating Normally";
+  let subline = `Monitoring ${kpis?.total_drains ?? "--"} drains cleanly • Avg MPI ${kpis ? kpis.avg_mpi.toFixed(1) : "--"}`;
+
+  if (rainEscalated) {
+    headline = `Monsoon Alert (${effectiveRain.toFixed(0)} mm/hr): ${criticalCount + highCount} Priority Zones Highlighted`;
+    subline =
+      criticalCount > 0
+        ? `${criticalCount} critical underpasses require immediate jetting dispatch`
+        : "Priority drain rings elevated on map — inspect amber Priority Zones";
+  } else if (criticalCount > 0) {
+    headline = `${criticalCount} Critical Drain Zone${criticalCount > 1 ? "s" : ""} Flagged`;
+    subline = "Immediate jetting crew recommended from Priority Zones";
+  } else if (pendingCount > 0) {
+    headline = `${pendingCount} Citizen Flood Report${pendingCount > 1 ? "s" : ""} Ready for Review`;
+    subline = "Click a location pin or review collectives on Municipal Command";
+  }
 
   return (
-    <section className="border-b border-sky-200 bg-white px-4 py-3 sm:px-6">
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        {/* Left: Live Telemetry + 0-120 mm/hr Monsoon Simulator */}
-        <div
-          className={`flex flex-1 flex-col gap-2 rounded-xl border p-3 transition-colors ${
-            rainEscalated
-              ? "border-amber-300 bg-amber-50/70"
-              : "border-sky-200 bg-[#F4F8FC]"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-xs font-semibold text-[#0369A1]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#0284C7]" />
-                Live Open-Meteo: {kpis ? `${kpis.live_rainfall_mm_hr} mm/hr` : "--"}
-              </span>
-              <span className="text-[11px] font-medium text-slate-500">
-                {kpis?.weather_source ?? "Loading weather telemetry..."}
-              </span>
-              {rainEscalated && (
-                <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                  Monsoon Alert: Priority Zones Highlighted
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#0B2545]">
-                Monsoon Simulator:
-              </span>
+    <section className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_2px_12px_rgba(11,37,69,0.03)]">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        {/* Left: Calm Hero Status Update */}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span
+              className={`inline-flex items-center gap-1.5 font-semibold ${
+                rainEscalated ? "text-amber-700" : "text-[#0284C7]"
+              }`}
+            >
               <span
-                className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
-                  rainEscalated
-                    ? "bg-amber-600 text-white"
-                    : simRainfall !== null
-                      ? "bg-[#E0F2FE] text-[#0369A1]"
-                      : "bg-slate-200 text-[#0B2545]"
+                className={`h-2 w-2 rounded-full ${
+                  rainEscalated ? "bg-amber-500 animate-pulse" : "bg-[#0284C7]"
                 }`}
-              >
-                {effectiveRain.toFixed(0)} mm/hr
+              />
+              {simRainfall !== null ? "Monsoon Simulator" : "Live Open-Meteo"} •{" "}
+              {effectiveRain.toFixed(0)} mm/hr
+            </span>
+            <span className="text-slate-300">•</span>
+            <button
+              type="button"
+              onClick={() => setShowSimControls((v) => !v)}
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                showSimControls || simRainfall !== null
+                  ? "border-[#0284C7] bg-[#EAF3FF] text-[#0B2545]"
+                  : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {showSimControls ? "Hide Simulator" : "Monsoon Simulator"}
+            </button>
+            {isUpdating && (
+              <span className="text-[11px] font-medium text-[#0284C7]">
+                Updating model...
               </span>
-              {isUpdating && (
-                <span className="text-[11px] font-semibold text-[#0284C7]">
-                  Recalculating...
-                </span>
-              )}
-            </div>
+            )}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input
-              type="range"
-              min={0}
-              max={120}
-              step={5}
-              value={effectiveRain}
-              onChange={(e) => onSimChange(Number(e.target.value))}
-              aria-label="Monsoon Simulator Rainfall mm per hour"
-              className="h-2 w-full cursor-pointer accent-[#0284C7] sm:flex-1"
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {PRESETS.map((preset) => {
-                const isSelected =
-                  (preset.value === null && simRainfall === null) ||
-                  (preset.value !== null && simRainfall === preset.value);
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => onSimChange(preset.value)}
-                    className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
-                      isSelected
-                        ? "border-[#0B2545] bg-[#0B2545] text-white"
-                        : "border-sky-200 bg-white text-[#0B2545] hover:border-[#0284C7] hover:bg-sky-50"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <h2 className="mt-1.5 text-lg font-bold tracking-tight text-[#0B2545] sm:text-xl">
+            {headline}
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">{subline}</p>
         </div>
 
-        {/* Right: 4 Operational KPIs */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:w-[580px]">
-          <div
-            className={`rounded-xl border px-3 py-2.5 transition ${
-              rainEscalated && (kpis?.critical_count ?? 0) > 0
-                ? "border-red-400 bg-red-50 ring-2 ring-red-200"
-                : "border-red-200 bg-red-50/70"
-            }`}
-          >
-            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-red-700">
-              Critical (≥80)
+        {/* Right: Minimal Clean 3-Stat Divider Strip matching reference */}
+        <div className="grid grid-cols-3 gap-4 border-t border-slate-100 pt-3 xl:w-[430px] xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0">
+          <div className="text-center">
+            <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-full bg-[#F0F7FF] text-[#0284C7]">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                <path strokeLinecap="round" d="M3 8c2-2 4-2 6 0s4 2 6 0 2-1 2-1M3 13c2-2 4-2 6 0s4 2 6 0 2-1 2-1" />
+              </svg>
             </div>
-            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#DC2626]">
+            <div className="mt-1 font-mono text-lg font-bold text-[#0B2545]">
+              {kpis ? kpis.total_drains : "--"}
+            </div>
+            <div className="text-[11px] text-slate-500">Monitored Drains</div>
+          </div>
+
+          <div className="text-center">
+            <div
+              className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full ${
+                criticalCount > 0
+                  ? "bg-rose-50 text-rose-600"
+                  : "bg-slate-100 text-slate-500"
+              }`}
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M10 3L2.5 16.5h15L10 3zm0 5.5v3.5m0 2.5h.01" />
+              </svg>
+            </div>
+            <div
+              className={`mt-1 font-mono text-lg font-bold ${
+                criticalCount > 0 ? "text-rose-600" : "text-[#0B2545]"
+              }`}
+            >
               {kpis ? kpis.critical_count : "--"}
             </div>
-            <div className="truncate text-[10px] text-red-600/80">Immediate jetting</div>
+            <div className="text-[11px] text-slate-500">Critical Alerts</div>
           </div>
 
-          <div
-            className={`rounded-xl border px-3 py-2.5 transition ${
-              rainEscalated && (kpis?.high_count ?? 0) > 0
-                ? "border-amber-400 bg-amber-50 ring-2 ring-amber-200"
-                : "border-amber-200 bg-amber-50/70"
-            }`}
-          >
-            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-amber-800">
-              High Risk (55–79)
+          <div className="text-center">
+            <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-full bg-[#F0F7FF] text-[#0B2545]">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
+                <circle cx="10" cy="10" r="7" />
+                <path strokeLinecap="round" d="M10 6v4l2.5 1.5" />
+              </svg>
             </div>
-            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#D97706]">
-              {kpis ? kpis.high_count : "--"}
+            <div className="mt-1 font-mono text-lg font-bold text-[#0B2545]">
+              {kpis ? `${kpis.avg_mpi.toFixed(1)}` : "--"}
             </div>
-            <div className="truncate text-[10px] text-amber-700/80">Pre-monsoon desilt</div>
-          </div>
-
-          <div className="rounded-xl border border-sky-200 bg-[#F4F8FC] px-3 py-2.5">
-            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-[#0369A1]">
-              Avg Ward MPI
-            </div>
-            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0B2545]">
-              {kpis ? kpis.avg_mpi.toFixed(1) : "--"}
-            </div>
-            <div className="truncate text-[10px] text-slate-500">
-              RF CPU: {kpis ? `${kpis.inference_ms} ms` : "--"}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-sky-200 bg-[#F4F8FC] px-3 py-2.5">
-            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-[#0369A1]">
-              Hotspots
-            </div>
-            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0B2545]">
-              {kpis ? kpis.active_hotspots : "--"}
-            </div>
-            <div className="truncate text-[10px] text-slate-500">
-              {kpis ? `${kpis.total_drains} KDMC drains` : "250m Haversine"}
-            </div>
+            <div className="text-[11px] text-slate-500">Avg Ward MPI</div>
           </div>
         </div>
       </div>
+
+      {/* Expandable Sleek Monsoon Simulator Controls */}
+      {(showSimControls || simRainfall !== null) && (
+        <div className="mt-3.5 flex flex-col gap-2.5 rounded-xl border border-sky-100 bg-[#F4F8FC] px-3.5 py-2.5 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#0B2545]">
+            <span>Rainfall Override:</span>
+            <span className="rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[#0284C7] shadow-2xs">
+              {effectiveRain.toFixed(0)} mm/hr
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={120}
+            step={5}
+            value={effectiveRain}
+            onChange={(e) => onSimChange(Number(e.target.value))}
+            aria-label="Monsoon Simulator Rainfall mm per hour"
+            className="h-1.5 flex-1 cursor-pointer accent-[#0284C7]"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {PRESETS.map((preset) => {
+              const isSelected =
+                (preset.value === null && simRainfall === null) ||
+                (preset.value !== null && simRainfall === preset.value);
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => onSimChange(preset.value)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                    isSelected
+                      ? "bg-[#0B2545] text-white"
+                      : "bg-white text-slate-600 hover:bg-sky-50 hover:text-[#0B2545]"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

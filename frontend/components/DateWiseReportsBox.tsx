@@ -82,7 +82,7 @@ export default function DateWiseReportsBox({
   }, [pageItems]);
 
   return (
-    <section className="rounded-2xl border border-sky-300 bg-[#EFF6FF] p-3.5">
+    <section className="rounded-2xl border border-sky-200/80 bg-[#F4F9FF] p-4 shadow-[0_1px_6px_rgba(11,37,69,0.02)]">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>

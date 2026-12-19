@@ -78,10 +78,10 @@ export default function PriorityZonesBox({
 
   return (
     <section
-      className={`rounded-2xl border p-3.5 transition-all ${
+      className={`rounded-2xl border p-4 shadow-[0_1px_6px_rgba(11,37,69,0.02)] transition-all ${
         rainSurge
-          ? "border-red-400 bg-gradient-to-b from-amber-50 via-amber-50/90 to-red-50/60 ring-2 ring-amber-300/80"
-          : "border-amber-300 bg-[#FFFBEB]"
+          ? "border-amber-400 bg-gradient-to-b from-amber-50/90 via-[#FFFDF4] to-rose-50/40 ring-2 ring-amber-200/80"
+          : "border-amber-200/80 bg-[#FFFDF4]"
       }`}
     >
       {/* Box Header */}

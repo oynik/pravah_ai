@@ -263,80 +263,128 @@ export default function OfficerGISMap({
     showCitizenPins,
   ]);
 
-  return (
-    <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm">
-      <div ref={containerRef} className="h-full w-full min-h-[460px]" />
+  const selectedDrain = drains.find((d) => d.id === selectedDrainId) ?? null;
+  const criticalCount = drains.filter((d) => d.priority_tier === "CRITICAL").length;
+  const rainSurge = effectiveRainfallMmHr >= 20;
 
-      {/* Top-Right Layer Controls */}
-      <div className="absolute right-3 top-3 z-[400] flex flex-wrap gap-1.5 rounded-xl border border-sky-200 bg-white/95 p-1.5 shadow-md backdrop-blur">
-        <button
-          type="button"
-          onClick={() => setShowPins((v) => !v)}
-          className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-            showPins
-              ? "bg-[#0B2545] text-white"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+  return (
+    <div className="flex h-full min-h-[480px] flex-col rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-[0_2px_12px_rgba(11,37,69,0.03)]">
+      {/* Minimal Map Card Header matching mockup */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <svg
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            className="h-4 w-4 shrink-0 text-[#0B2545]"
+          >
+            <path
+              fillRule="evenodd"
+              d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z"
+              clipRule="evenodd"
+            />
+          </svg>
+          <span className="truncate text-sm font-bold text-[#0B2545]">
+            {selectedDrain
+              ? `${selectedDrain.name}, ${selectedDrain.ward.split(" - ")[1] ?? selectedDrain.ward}`
+              : "KDMC Ward A–E Drainage GIS"}
+          </span>
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
+            rainSurge || criticalCount > 0
+              ? "bg-amber-50 text-amber-800"
+              : "bg-emerald-50 text-emerald-700"
           }`}
         >
-          Drain Pins
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowHeatmap((v) => !v)}
-          className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-            showHeatmap
-              ? "bg-amber-600 text-white"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-          }`}
-        >
-          Risk Heatmap
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowHotspots((v) => !v)}
-          className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-            showHotspots
-              ? "bg-red-700 text-white"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-          }`}
-        >
-          DBSCAN Rings ({clusters.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowCitizenPins((v) => !v)}
-          className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-            showCitizenPins
-              ? "bg-[#0284C7] text-white"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-          }`}
-        >
-          Citizen Reports ({reports.filter((r) => r.is_valid && r.status !== "cleared").length})
-        </button>
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              rainSurge || criticalCount > 0 ? "bg-amber-500" : "bg-emerald-500"
+            }`}
+          />
+          {rainSurge
+            ? `Surge: ${Math.round(effectiveRainfallMmHr)} mm/hr`
+            : criticalCount > 0
+              ? `${criticalCount} Critical Zone${criticalCount > 1 ? "s" : ""}`
+              : "Flow OK"}
+        </span>
       </div>
 
-      {/* Bottom-Left Map Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[400] flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-[11px] font-medium text-slate-700 shadow-md backdrop-blur">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626]" />
-          Critical (≥80)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#D97706]" />
-          High (55–79)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#059669]" />
-          Routine (&lt;55)
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#7C3AED]" />
-          Unmapped Report
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-red-700 bg-red-500/20" />
-          DBSCAN Ring
-        </span>
+      {/* Interactive Leaflet Map Viewport */}
+      <div className="relative min-h-[410px] flex-1 overflow-hidden rounded-xl border border-slate-100">
+        <div ref={containerRef} className="h-full w-full min-h-[410px]" />
+
+        {/* Top-Right Compact Layer Controls */}
+        <div className="absolute right-2.5 top-2.5 z-[400] flex flex-wrap gap-1 rounded-full border border-slate-200/80 bg-white/95 p-1 shadow-sm backdrop-blur">
+          <button
+            type="button"
+            onClick={() => setShowPins((v) => !v)}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              showPins
+                ? "bg-[#0B2545] text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Pins
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHeatmap((v) => !v)}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              showHeatmap
+                ? "bg-amber-600 text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Heat
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHotspots((v) => !v)}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              showHotspots
+                ? "bg-rose-600 text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Rings ({clusters.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCitizenPins((v) => !v)}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              showCitizenPins
+                ? "bg-[#0284C7] text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Reports ({reports.filter((r) => r.is_valid && r.status !== "cleared").length})
+          </button>
+        </div>
+
+        {/* Bottom-Left Subtle Legend */}
+        <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-[400] flex flex-wrap items-center gap-2.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-[10px] font-medium text-slate-600 shadow-sm backdrop-blur">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#DC2626]" />
+            Critical
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#D97706]" />
+            High
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#059669]" />
+            Routine
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full bg-[#7C3AED]" />
+            Unmapped
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-full border border-dashed border-red-700 bg-red-500/20" />
+            Hotspot
+          </span>
+        </div>
       </div>
     </div>
   );

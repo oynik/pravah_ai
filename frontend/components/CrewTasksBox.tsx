@@ -56,7 +56,7 @@ export default function CrewTasksBox({
   );
 
   return (
-    <section className="rounded-2xl border border-teal-300 bg-[#F0FDFA] p-3.5">
+    <section className="rounded-2xl border border-teal-200/80 bg-[#F2FBF9] p-4 shadow-[0_1px_6px_rgba(11,37,69,0.02)]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-xs font-extrabold uppercase tracking-wide text-teal-950">

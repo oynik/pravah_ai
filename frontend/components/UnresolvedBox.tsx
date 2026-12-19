@@ -56,7 +56,7 @@ export default function UnresolvedBox({
   );
 
   return (
-    <section className="rounded-2xl border border-rose-300 bg-[#FFF1F2] p-3.5">
+    <section className="rounded-2xl border border-rose-200/80 bg-[#FFF6F7] p-4 shadow-[0_1px_6px_rgba(11,37,69,0.02)]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">

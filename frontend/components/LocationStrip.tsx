@@ -146,29 +146,29 @@ export default function LocationStrip({
   if (spots.length === 0) return null;
 
   return (
-    <section className="border-b border-sky-200 bg-[#F0F7FF] px-4 py-2.5 sm:px-6">
-      <div className="mx-auto max-w-[1600px]">
+    <section className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_2px_12px_rgba(11,37,69,0.03)]">
+      <div className="w-full">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wide text-[#0B2545]">
-              Citizen Report Locations & Crew Assignments
+              Reported Locations
             </span>
-            <span className="rounded-full bg-[#0284C7] px-2 py-0.5 text-[10px] font-bold text-white">
-              {spots.length} Active Location{spots.length === 1 ? "" : "s"}
+            <span className="rounded-full bg-[#EAF3FF] px-2.5 py-0.5 text-[10px] font-bold text-[#0284C7]">
+              {spots.length} Active Spot{spots.length === 1 ? "" : "s"}
             </span>
-            <span className="hidden text-[11px] text-slate-600 sm:inline">
-              Click any location to focus map & view assigned reports
+            <span className="hidden text-[11px] text-slate-400 sm:inline">
+              Click any location to zoom map &amp; open assigned report
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             {(
               [
                 ["ALL", `All (${spots.length})`],
                 ["PENDING", `Pending (${spots.filter((s) => s.pendingCount > 0).length})`],
                 [
                   "ASSIGNED",
-                  `Crew Assigned (${spots.filter((s) => s.activeTaskCount > 0 || Boolean(s.assignedCrew)).length})`,
+                  `Assigned (${spots.filter((s) => s.activeTaskCount > 0 || Boolean(s.assignedCrew)).length})`,
                 ],
                 [
                   "CLEARED",
@@ -183,10 +183,10 @@ export default function LocationStrip({
                   setFilterMode(key);
                   setPage(1);
                 }}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                   filterMode === key
                     ? "bg-[#0B2545] text-white"
-                    : "border border-sky-200 bg-white text-[#0B2545] hover:bg-sky-100"
+                    : "bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-[#0B2545]"
                 }`}
               >
                 {label}
@@ -195,7 +195,7 @@ export default function LocationStrip({
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-2.5 flex flex-wrap gap-2">
           {visibleSpots.map((spot) => {
             const isSelected = selectedSpotKey === spot.spotKey;
             const allCleared =

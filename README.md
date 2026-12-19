@@ -1,17 +1,20 @@
 # Pravah AI — Predictive Urban Waterlogging & Drainage Intelligence (PS20)
 
 > **Smart Water. A Better Tomorrow.**  
+> **Live Officer Dashboard (Judges):** **https://pravah-ai-black.vercel.app/officer**  
+> **Live Citizen App:** https://pravah-ai-black.vercel.app/citizen • **Live Worker App:** https://pravah-ai-black.vercel.app/worker • **API Docs:** https://pravah-ai-yoe6.onrender.com/docs
+>
 > An end-to-end urban flood intelligence, citizen verification, and closed-loop municipal maintenance platform built for **Kalyan-Dombivli Municipal Corporation (KDMC)** under Problem Statement **PS20**.
 
 ---
 
 ## Judge Quick-Start Guide (2-Minute Demo Script)
 
-| Portal | Live / Local Route | Target User | Core Capabilities |
+| Portal | Live URL | Target User | Core Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Officer GIS Command** | `/officer` | Municipal Engineers & Ward Officers | Live OSM GIS map, 0–120 mm/hr Monsoon Simulator, DBSCAN hotspot rings, Collective triage (≤300m) with deterministic ward/crew dispatch, 2-tier Command Board, and live Worker audit. |
-| **Citizen App** | `/citizen` | Daily Commuters & Residents | Mobile-first 2-step upload (`1-Tap GPS` + camera), soothing real-time AI progress wave, instant Gemini Vision spam filter, and auto-updating 3-stage live Ticket Tracker. |
-| **Field Worker App** | `/worker` | Drainage Cleanup Crews | Mobile-first plain-language workboard ordered strictly **Today → Pending → Completed**, Google Maps turn-by-turn navigation, 1,500m GPS geofence, and AI Vision cleanup proof gatekeeper. |
+| **Officer GIS Command** | https://pravah-ai-black.vercel.app/officer | Municipal Engineers & Ward Officers | Live OSM GIS map, 0–120 mm/hr Monsoon Simulator, DBSCAN hotspot rings, Collective triage (≤300m) with deterministic ward/crew dispatch, 2-tier Command Board, and live Worker audit. |
+| **Citizen App** | https://pravah-ai-black.vercel.app/citizen | Daily Commuters & Residents | Mobile-first 2-step upload (`1-Tap GPS` + camera), soothing real-time AI progress wave, instant Gemini Vision spam filter, and auto-updating 3-stage live Ticket Tracker. |
+| **Field Worker App** | https://pravah-ai-black.vercel.app/worker | Drainage Cleanup Crews | Mobile-first plain-language workboard ordered strictly **Today → Pending → Completed**, Google Maps turn-by-turn navigation, 1,500m GPS geofence, and AI Vision cleanup proof gatekeeper. |
 
 ### 60-Second Live Walkthrough
 1. **Predict Surge (`/officer`)**: Open `/officer` and drag the **Monsoon Simulator** to `95 mm/hr`. Watch Random Forest risk scores recalculate across 40+ KDMC drains cleanly in under **2 ms**, highlighting escalated **Priority Zones** on both the GIS map and the amber queue.

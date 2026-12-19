@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import { submitCitizenReport } from "@/lib/api";
+import AiUploadProgressBar from "@/components/AiUploadProgressBar";
+import { submitCitizenReport, type UploadProgressState } from "@/lib/api";
 import type { DrainRiskItem, ReportSubmitResponse } from "@/lib/types";
 
 const PinPickerMap = dynamic(() => import("@/components/PinPickerMap"), {
@@ -37,6 +38,7 @@ export default function ReportForm({
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<ReportSubmitResponse | null>(null);
 
@@ -75,8 +77,15 @@ export default function ReportForm({
     }
     setSubmitting(true);
     setErrorMsg(null);
+    setUploadProgress({
+      percent: 5,
+      phase: "uploading",
+      statusText: "Preparing photo for AI verification...",
+    });
     try {
-      const res = await submitCitizenReport(file, lat, lng);
+      const res = await submitCitizenReport(file, lat, lng, (state) => {
+        setUploadProgress(state);
+      });
       setResult(res);
       onSubmitted(res);
     } catch (err) {
@@ -85,6 +94,7 @@ export default function ReportForm({
       );
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -92,17 +102,17 @@ export default function ReportForm({
     <div className="space-y-4">
       <form
         onSubmit={handleSubmit}
-        className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
+        className="space-y-4 rounded-2xl border border-sky-200 bg-white p-4 shadow-xs sm:p-5"
       >
         <div>
-          <h2 className="text-base font-bold text-[#0F172A]">
+          <h2 className="text-base font-bold text-[#0B2545]">
             1. Upload Waterlogging Photo
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Gemini Vision AI automatically filters spam/non-flood photos and grades depth severity.
           </p>
-          <label className="mt-3 flex min-h-[52px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-[#F8FAFC] p-4 text-center transition hover:border-slate-400">
-            <span className="text-xs font-semibold text-[#0F172A]">
+          <label className="mt-3 flex min-h-[52px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-sky-300 bg-[#F4F8FC] p-4 text-center transition hover:border-[#0284C7]">
+            <span className="text-xs font-semibold text-[#0B2545]">
               {file ? file.name : "Tap to Take Photo or Choose Image"}
             </span>
             <span className="mt-0.5 text-[11px] text-slate-500">
@@ -118,13 +128,20 @@ export default function ReportForm({
           </label>
 
           {previewUrl && (
-            <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+            <div className="relative mt-3 overflow-hidden rounded-xl border border-sky-200 bg-[#F4F8FC]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
                 alt="Selected flood preview"
                 className="max-h-52 w-full object-contain"
               />
+              {submitting && (
+                <div className="pointer-events-none absolute inset-0 flex flex-col justify-end bg-[#0B2545]/25 p-2.5">
+                  <div className="rounded-lg bg-[#0B2545]/90 px-3 py-1.5 text-[11px] font-semibold text-sky-100">
+                    Gemini Vision AI inspecting road flooding &amp; blockage severity...
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -184,6 +201,10 @@ export default function ReportForm({
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
             {errorMsg}
           </div>
+        )}
+
+        {submitting && uploadProgress && (
+          <AiUploadProgressBar progress={uploadProgress} mode="citizen" />
         )}
 
         <button

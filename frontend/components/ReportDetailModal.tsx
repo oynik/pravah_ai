@@ -174,17 +174,11 @@ function ReportDetailModalInner({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#0B2545]/45 backdrop-blur-[1px]"
-      onClick={onClose}
-    >
-      <div
-        className="flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-sky-200 bg-[#F4F8FC] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <div className="pointer-events-none fixed inset-y-0 right-0 top-0 z-40 flex w-full justify-end sm:top-[68px]">
+      <div className="pointer-events-auto flex h-full w-full max-w-xl flex-col overflow-y-auto border-l-2 border-[#0284C7] bg-[#F4F8FC] shadow-2xl">
         {/* Top Navy Header */}
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-sky-200 bg-[#0B2545] px-5 py-4 text-white">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#0284C7] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                 {entity.kind === "collective"
@@ -209,7 +203,7 @@ function ReportDetailModalInner({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-sky-400/30 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/20"
+            className="shrink-0 rounded-lg border border-sky-400/30 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/20"
           >
             Close
           </button>
@@ -292,7 +286,7 @@ function ReportDetailModalInner({
                 <select
                   value={selectedCrew}
                   onChange={(e) => setSelectedCrew(e.target.value)}
-                  className="flex-1 rounded-lg border border-sky-200 bg-[#F4F8FC] px-3 py-2 text-xs font-semibold text-[#0B2545]"
+                  className="min-w-0 flex-1 rounded-lg border border-sky-200 bg-[#F4F8FC] px-3 py-2 text-xs font-semibold text-[#0B2545]"
                 >
                   {KDMC_CREWS.map((crew) => (
                     <option key={crew} value={crew}>
@@ -304,7 +298,7 @@ function ReportDetailModalInner({
                   type="button"
                   disabled={busy}
                   onClick={handleDispatch}
-                  className="rounded-lg bg-[#0284C7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369A1] disabled:opacity-50"
+                  className="shrink-0 rounded-lg bg-[#0284C7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369A1] disabled:opacity-50"
                 >
                   {busy
                     ? "Dispatching..."

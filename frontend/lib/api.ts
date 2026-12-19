@@ -39,6 +39,165 @@ export class ApiError extends Error {
   }
 }
 
+export interface UploadProgressState {
+  percent: number;
+  phase: "uploading" | "analyzing" | "complete";
+  statusText: string;
+}
+
+function parseErrorPayload(
+  rawBody: unknown,
+  status: number
+): { message: string; code?: string; verdict?: CleanupVerdict } {
+  let message = `Request failed (HTTP ${status})`;
+  let code: string | undefined;
+  let verdict: CleanupVerdict | undefined;
+
+  const bodyObj =
+    rawBody && typeof rawBody === "object"
+      ? (rawBody as { detail?: unknown; message?: unknown })
+      : null;
+  const d = bodyObj?.detail ?? bodyObj?.message ?? rawBody;
+
+  if (typeof d === "string") {
+    if (d.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(d) as {
+          message?: string;
+          code?: string;
+          verdict?: CleanupVerdict;
+        };
+        message = parsed.message || message;
+        code = parsed.code;
+        verdict = parsed.verdict;
+      } catch {
+        message = d;
+      }
+    } else {
+      message = d;
+    }
+  } else if (Array.isArray(d) && d.length > 0) {
+    const first = d[0] as { msg?: string };
+    message = first?.msg || "Please check your submitted fields and try again.";
+  } else if (d && typeof d === "object") {
+    const obj = d as {
+      message?: unknown;
+      code?: unknown;
+      verdict?: CleanupVerdict;
+    };
+    message =
+      typeof obj.message === "string"
+        ? obj.message
+        : "Verification failed. Please check the uploaded image and try again.";
+    code = typeof obj.code === "string" ? obj.code : undefined;
+    verdict = obj.verdict;
+  }
+
+  return { message, code, verdict };
+}
+
+function uploadFormWithProgress<T>(
+  path: string,
+  method: "POST" | "PATCH",
+  formData: FormData,
+  labels: { uploadText: string; geoText: string; visionText: string },
+  onProgress?: (state: UploadProgressState) => void
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `${API_BASE}${path}`);
+
+    let analysisTimer: ReturnType<typeof setInterval> | null = null;
+    const stopTimer = () => {
+      if (analysisTimer) {
+        clearInterval(analysisTimer);
+        analysisTimer = null;
+      }
+    };
+
+    onProgress?.({
+      percent: 5,
+      phase: "uploading",
+      statusText: labels.uploadText,
+    });
+
+    xhr.upload.onprogress = (ev) => {
+      if (!ev.lengthComputable) return;
+      const ratio = ev.total > 0 ? ev.loaded / ev.total : 0;
+      const pct = Math.min(45, Math.max(8, Math.round(ratio * 45)));
+      onProgress?.({
+        percent: pct,
+        phase: "uploading",
+        statusText: `${labels.uploadText} (${Math.round(ratio * 100)}%)`,
+      });
+    };
+
+    xhr.upload.onload = () => {
+      let currentPct = 46;
+      onProgress?.({
+        percent: currentPct,
+        phase: "analyzing",
+        statusText: labels.geoText,
+      });
+
+      analysisTimer = setInterval(() => {
+        currentPct = currentPct + Math.max(1, Math.round((94 - currentPct) * 0.14));
+        if (currentPct >= 94) currentPct = 94;
+        onProgress?.({
+          percent: currentPct,
+          phase: "analyzing",
+          statusText: currentPct < 58 ? labels.geoText : labels.visionText,
+        });
+      }, 220);
+    };
+
+    xhr.onload = () => {
+      stopTimer();
+      let parsedJson: unknown = null;
+      try {
+        parsedJson = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        parsedJson = null;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.({
+          percent: 100,
+          phase: "complete",
+          statusText: "AI verification complete",
+        });
+        resolve(parsedJson as T);
+        return;
+      }
+
+      if (xhr.status >= 500 && !parsedJson) {
+        reject(
+          new ApiError(
+            "Server is waking up or temporarily busy. Please try again in a few seconds.",
+            xhr.status
+          )
+        );
+        return;
+      }
+
+      const { message, code, verdict } = parseErrorPayload(parsedJson, xhr.status);
+      reject(new ApiError(message, xhr.status, code, verdict));
+    };
+
+    xhr.onerror = () => {
+      stopTimer();
+      reject(new ApiError("Network error while uploading image. Please retry.", 0));
+    };
+
+    xhr.onabort = () => {
+      stopTimer();
+      reject(new ApiError("Upload cancelled.", 0));
+    };
+
+    xhr.send(formData);
+  });
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -50,41 +209,10 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     let verdict: CleanupVerdict | undefined;
     try {
       const errBody = await res.json();
-      const d = errBody?.detail ?? errBody?.message ?? errBody;
-      if (typeof d === "string") {
-        // Handle stringified JSON detail cleanly if any proxy wrapped it
-        if (d.trim().startsWith("{")) {
-          try {
-            const parsed = JSON.parse(d) as {
-              message?: string;
-              code?: string;
-              verdict?: CleanupVerdict;
-            };
-            message = parsed.message || message;
-            code = parsed.code;
-            verdict = parsed.verdict;
-          } catch {
-            message = d;
-          }
-        } else {
-          message = d;
-        }
-      } else if (Array.isArray(d) && d.length > 0) {
-        const first = d[0] as { msg?: string };
-        message = first?.msg || "Please check your submitted fields and try again.";
-      } else if (d && typeof d === "object") {
-        const obj = d as {
-          message?: unknown;
-          code?: unknown;
-          verdict?: CleanupVerdict;
-        };
-        message =
-          typeof obj.message === "string"
-            ? obj.message
-            : "Verification failed. Please check the uploaded image and try again.";
-        code = typeof obj.code === "string" ? obj.code : undefined;
-        verdict = obj.verdict;
-      }
+      const parsed = parseErrorPayload(errBody, res.status);
+      message = parsed.message;
+      code = parsed.code;
+      verdict = parsed.verdict;
     } catch {
       if (res.status >= 500) {
         message = "Server is waking up or temporarily busy. Please try again in a few seconds.";
@@ -137,16 +265,24 @@ export function fetchTicketStatus(ticketCode: string): Promise<ReportTicketRespo
 export function submitCitizenReport(
   image: File,
   lat: number,
-  lng: number
+  lng: number,
+  onProgress?: (state: UploadProgressState) => void
 ): Promise<ReportSubmitResponse> {
   const form = new FormData();
   form.append("image", image);
   form.append("lat", String(lat));
   form.append("lng", String(lng));
-  return requestJson<ReportSubmitResponse>("/api/reports/submit", {
-    method: "POST",
-    body: form,
-  });
+  return uploadFormWithProgress<ReportSubmitResponse>(
+    "/api/reports/submit",
+    "POST",
+    form,
+    {
+      uploadText: "Uploading flood photo securely...",
+      geoText: "Matching nearest KDMC drain (≤300m)...",
+      visionText: "Running Gemini Vision AI flood & depth detection...",
+    },
+    onProgress
+  );
 }
 
 export function fetchMaintenancePriorities(
@@ -223,7 +359,8 @@ export function resolveMaintenanceDrain(
   workerNotes: string,
   workerLat?: number | null,
   workerLng?: number | null,
-  taskId?: string | null
+  taskId?: string | null,
+  onProgress?: (state: UploadProgressState) => void
 ): Promise<MaintenanceResolveResponse> {
   const form = new FormData();
   form.append("after_image", afterImage);
@@ -237,10 +374,17 @@ export function resolveMaintenanceDrain(
   const path = taskId
     ? `/api/maintenance/tasks/${encodeURIComponent(taskId)}/resolve`
     : `/api/maintenance/${encodeURIComponent(drainId)}/resolve`;
-  return requestJson<MaintenanceResolveResponse>(path, {
-    method: "PATCH",
-    body: form,
-  });
+  return uploadFormWithProgress<MaintenanceResolveResponse>(
+    path,
+    "PATCH",
+    form,
+    {
+      uploadText: "Uploading cleanup proof photo...",
+      geoText: "Verifying worker IP & 1,500m GPS site geofence...",
+      visionText: "Gemini Vision auditing drain grate clearance...",
+    },
+    onProgress
+  );
 }
 
 export function fetchAnalyticsSummary(

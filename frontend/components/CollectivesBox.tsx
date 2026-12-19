@@ -195,7 +195,7 @@ export default function CollectivesBox({
                       [col.collective_id]: e.target.value,
                     }))
                   }
-                  className="flex-1 rounded-md border border-sky-200 bg-[#F4F8FC] px-2 py-1.5 text-[11px] font-medium text-[#0B2545]"
+                  className="min-w-0 flex-1 rounded-md border border-sky-200 bg-[#F4F8FC] px-2 py-1.5 text-[11px] font-medium text-[#0B2545]"
                 >
                   {KDMC_CREWS.map((crew) => (
                     <option key={crew} value={crew}>
@@ -207,7 +207,7 @@ export default function CollectivesBox({
                   type="button"
                   disabled={busyId === col.collective_id}
                   onClick={() => handleDispatch(col)}
-                  className="rounded-md bg-[#0284C7] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#0369A1] disabled:opacity-50"
+                  className="shrink-0 rounded-md bg-[#0284C7] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#0369A1] disabled:opacity-50"
                 >
                   {busyId === col.collective_id
                     ? "Dispatching..."

@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import AiUploadProgressBar from "@/components/AiUploadProgressBar";
 import SafePhoto from "@/components/SafePhoto";
-import { ApiError, resolveMaintenanceDrain, startMaintenanceTask } from "@/lib/api";
+import {
+  ApiError,
+  resolveMaintenanceDrain,
+  startMaintenanceTask,
+  type UploadProgressState,
+} from "@/lib/api";
 import { formatISTDateTime } from "@/lib/format";
 import type {
   CleanupVerdict,
@@ -61,6 +67,7 @@ export default function WorkOrderCard({
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [notes, setNotes] = useState("");
   const [busyAction, setBusyAction] = useState<"start" | "resolve" | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rejectedVerdict, setRejectedVerdict] = useState<CleanupVerdict | null>(null);
 
@@ -107,6 +114,11 @@ export default function WorkOrderCard({
     setBusyAction("resolve");
     setErrorMsg(null);
     setRejectedVerdict(null);
+    setUploadProgress({
+      percent: 5,
+      phase: "uploading",
+      statusText: "Preparing cleanup proof upload...",
+    });
     try {
       const res = await resolveMaintenanceDrain(
         drain.id,
@@ -114,7 +126,8 @@ export default function WorkOrderCard({
         notes,
         workerCoords.lat,
         workerCoords.lng,
-        task_id
+        task_id,
+        (state) => setUploadProgress(state)
       );
       setProofFile(null);
       setNotes("");
@@ -126,6 +139,7 @@ export default function WorkOrderCard({
       setErrorMsg(err instanceof Error ? err.message : "Failed to mark cleaned");
     } finally {
       setBusyAction(null);
+      setUploadProgress(null);
     }
   };
 
@@ -288,6 +302,10 @@ export default function WorkOrderCard({
               </div>
             )}
           </div>
+        )}
+
+        {busyAction === "resolve" && uploadProgress && (
+          <AiUploadProgressBar progress={uploadProgress} mode="worker" />
         )}
 
         <button

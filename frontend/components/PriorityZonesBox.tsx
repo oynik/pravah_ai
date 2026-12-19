@@ -251,7 +251,7 @@ export default function PriorityZonesBox({
                       [drain.id]: e.target.value,
                     }))
                   }
-                  className="flex-1 rounded-md border border-sky-200 bg-[#F4F8FC] px-2 py-1 text-[11px] font-medium text-[#0B2545]"
+                  className="min-w-0 flex-1 rounded-md border border-sky-200 bg-[#F4F8FC] px-2 py-1 text-[11px] font-medium text-[#0B2545]"
                 >
                   {KDMC_CREWS.map((c) => (
                     <option key={c} value={c}>
@@ -263,7 +263,7 @@ export default function PriorityZonesBox({
                   type="button"
                   disabled={busyId === drain.id}
                   onClick={() => handleAssign(drain)}
-                  className="rounded-md bg-[#0B2545] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0284C7] disabled:opacity-50"
+                  className="shrink-0 rounded-md bg-[#0B2545] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0284C7] disabled:opacity-50"
                 >
                   {busyId === drain.id
                     ? "..."

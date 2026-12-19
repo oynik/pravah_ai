@@ -29,3 +29,22 @@ body {
   font-family: inherit;
   z-index: 1;
 }
+
+/* Soothing ocean-blue flow animation for AI image upload & vision verification */
+@keyframes pravah-wave {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.animate-pravah-wave {
+  background: linear-gradient(90deg, #0b2545, #0284c7, #38bdf8, #0284c7, #0b2545);
+  background-size: 220% 100%;
+  animation: pravah-wave 2.6s ease-in-out infinite;
+}

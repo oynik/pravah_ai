@@ -188,10 +188,21 @@ export default function OfficerCommandPage() {
     setRefreshSignal((n) => n + 1);
   };
 
+  const openDrainDrawer = (drainId: string) => {
+    setInspectedEntity(null);
+    setSelectedSpotKey(null);
+    setSelectedDrainId(drainId);
+  };
+
+  const openEntityDrawer = (entity: InspectedEntity, spotKey: string | null = null) => {
+    setSelectedDrainId(null);
+    setSelectedSpotKey(spotKey);
+    setInspectedEntity(entity);
+  };
+
   const handleSelectTopLocation = (spot: LocationSpotSummary) => {
-    setSelectedSpotKey(spot.spotKey);
     setFocusLocation({ lat: spot.lat, lng: spot.lng });
-    setInspectedEntity({ kind: "location", spot });
+    openEntityDrawer({ kind: "location", spot }, spot.spotKey);
   };
 
   const getTabCount = (tabKey: CommandTab): number | null => {
@@ -254,7 +265,7 @@ export default function OfficerCommandPage() {
             effectiveRainfallMmHr={effectiveRainfall}
             selectedDrainId={selectedDrainId}
             focusLocation={focusLocation}
-            onSelectDrain={(id) => setSelectedDrainId(id)}
+            onSelectDrain={openDrainDrawer}
           />
         </div>
 
@@ -334,7 +345,7 @@ export default function OfficerCommandPage() {
                   collectives={collectives}
                   search={search}
                   onInspectCollective={(collective) =>
-                    setInspectedEntity({ kind: "collective", collective })
+                    openEntityDrawer({ kind: "collective", collective })
                   }
                   onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                   onDispatched={triggerRefresh}
@@ -344,7 +355,7 @@ export default function OfficerCommandPage() {
                   drains={drains}
                   effectiveRainfallMmHr={effectiveRainfall}
                   search={search}
-                  onSelectDrain={(id) => setSelectedDrainId(id)}
+                  onSelectDrain={openDrainDrawer}
                   onAssigned={triggerRefresh}
                 />
 
@@ -353,7 +364,7 @@ export default function OfficerCommandPage() {
                   blockedSpamCount={blockedSpamCount}
                   search={search}
                   onInspectReport={(report) =>
-                    setInspectedEntity({ kind: "report", report })
+                    openEntityDrawer({ kind: "report", report })
                   }
                   onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 />
@@ -362,7 +373,7 @@ export default function OfficerCommandPage() {
                   reports={reports}
                   search={search}
                   onInspectReport={(report) =>
-                    setInspectedEntity({ kind: "report", report })
+                    openEntityDrawer({ kind: "report", report })
                   }
                   onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 />
@@ -370,7 +381,7 @@ export default function OfficerCommandPage() {
                 <CrewTasksBox
                   tasks={tasks}
                   search={search}
-                  onSelectDrain={(id) => setSelectedDrainId(id)}
+                  onSelectDrain={openDrainDrawer}
                   onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 />
               </>
@@ -382,7 +393,7 @@ export default function OfficerCommandPage() {
                   collectives={collectives}
                   search={search}
                   onInspectCollective={(collective) =>
-                    setInspectedEntity({ kind: "collective", collective })
+                    openEntityDrawer({ kind: "collective", collective })
                   }
                   onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                   onDispatched={triggerRefresh}
@@ -392,7 +403,7 @@ export default function OfficerCommandPage() {
                   blockedSpamCount={blockedSpamCount}
                   search={search}
                   onInspectReport={(report) =>
-                    setInspectedEntity({ kind: "report", report })
+                    openEntityDrawer({ kind: "report", report })
                   }
                   onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                 />
@@ -404,7 +415,7 @@ export default function OfficerCommandPage() {
                 drains={drains}
                 effectiveRainfallMmHr={effectiveRainfall}
                 search={search}
-                onSelectDrain={(id) => setSelectedDrainId(id)}
+                onSelectDrain={openDrainDrawer}
                 onAssigned={triggerRefresh}
               />
             )}
@@ -414,7 +425,7 @@ export default function OfficerCommandPage() {
                 reports={reports}
                 search={search}
                 onInspectReport={(report) =>
-                  setInspectedEntity({ kind: "report", report })
+                  openEntityDrawer({ kind: "report", report })
                 }
                 onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
               />
@@ -424,7 +435,7 @@ export default function OfficerCommandPage() {
               <CrewTasksBox
                 tasks={tasks}
                 search={search}
-                onSelectDrain={(id) => setSelectedDrainId(id)}
+                onSelectDrain={openDrainDrawer}
                 onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
               />
             )}
@@ -440,10 +451,10 @@ export default function OfficerCommandPage() {
                     Vision Gatekeeper Feed & Spam Audit
                   </h3>
                   <CitizenFeedTab
-                    onSelectDrain={(id) => setSelectedDrainId(id)}
+                    onSelectDrain={openDrainDrawer}
                     onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
                     onInspectReport={(report) =>
-                      setInspectedEntity({ kind: "report", report })
+                      openEntityDrawer({ kind: "report", report })
                     }
                     refreshSignal={refreshSignal}
                   />
@@ -468,7 +479,7 @@ export default function OfficerCommandPage() {
           setSelectedSpotKey(null);
         }}
         onFocusLocation={(lat, lng) => setFocusLocation({ lat, lng })}
-        onSelectDrain={(id) => setSelectedDrainId(id)}
+        onSelectDrain={openDrainDrawer}
         onDispatched={(msg) => {
           triggerRefresh(msg);
           setInspectedEntity(null);

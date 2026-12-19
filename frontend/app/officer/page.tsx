@@ -613,6 +613,7 @@ export default function OfficerCommandPage() {
                     <DateWiseReportsBox
                       key="board:datewise"
                       reports={reports}
+                      drains={drains}
                       blockedSpamCount={blockedSpamCount}
                       search={search}
                       onInspectReport={(report) =>
@@ -650,6 +651,7 @@ export default function OfficerCommandPage() {
                 <DateWiseReportsBox
                   key={`datewise:${dateWiseSub}:${dateWiseSort}`}
                   reports={reports}
+                  drains={drains}
                   blockedSpamCount={blockedSpamCount}
                   search={search}
                   controlledStatusFilter={dateWiseSub}
@@ -739,6 +741,7 @@ export default function OfficerCommandPage() {
 
       <ReportDetailModal
         entity={inspectedEntity}
+        drains={drains}
         onClose={() => {
           setInspectedEntity(null);
           setSelectedSpotKey(null);

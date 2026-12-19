@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import SafePhoto from "@/components/SafePhoto";
 import { assignCollective, assignCrewToReport } from "@/lib/api";
 import { KDMC_CREWS, recommendCrewForWard } from "@/lib/crews";
@@ -8,6 +8,7 @@ import { formatISTDateTime } from "@/lib/format";
 import { broadcastLiveSync } from "@/lib/liveSync";
 import type {
   CollectiveClusterItem,
+  DrainRiskItem,
   MaintenanceTaskDetailItem,
   ReportItem,
 } from "@/lib/types";
@@ -36,6 +37,7 @@ export type InspectedEntity =
 
 interface ReportDetailModalProps {
   entity: InspectedEntity | null;
+  drains?: DrainRiskItem[];
   onClose: () => void;
   onFocusLocation: (lat: number, lng: number) => void;
   onSelectDrain: (drainId: string) => void;
@@ -44,6 +46,7 @@ interface ReportDetailModalProps {
 
 export default function ReportDetailModal({
   entity,
+  drains = [],
   onClose,
   onFocusLocation,
   onSelectDrain,
@@ -62,6 +65,7 @@ export default function ReportDetailModal({
     <ReportDetailModalInner
       key={modalKey}
       entity={entity}
+      drains={drains}
       onClose={onClose}
       onFocusLocation={onFocusLocation}
       onSelectDrain={onSelectDrain}
@@ -72,17 +76,23 @@ export default function ReportDetailModal({
 
 function ReportDetailModalInner({
   entity,
+  drains = [],
   onClose,
   onFocusLocation,
   onSelectDrain,
   onDispatched,
 }: {
   entity: InspectedEntity;
+  drains?: DrainRiskItem[];
   onClose: () => void;
   onFocusLocation: (lat: number, lng: number) => void;
   onSelectDrain: (drainId: string) => void;
   onDispatched: (message: string) => void;
 }) {
+  const drainById = useMemo(
+    () => new Map(drains.map((d) => [d.id, d])),
+    [drains]
+  );
   const defaultCrew =
     entity.kind === "collective"
       ? entity.collective.recommended_crew
@@ -130,6 +140,7 @@ function ReportDetailModalInner({
       : entity.kind === "location"
         ? entity.spot.drainId
         : entity.report.drain_id;
+  const matchedDrain = drainIdToOpen ? drainById.get(drainIdToOpen) : undefined;
 
   const title =
     entity.kind === "collective"
@@ -198,6 +209,14 @@ function ReportDetailModalInner({
               {entity.kind === "collective" && (
                 <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                   Max Sev {entity.collective.max_severity}/5 • {entity.collective.recommended_tier}
+                </span>
+              )}
+              {matchedDrain && (
+                <span
+                  className="rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold text-white"
+                  style={{ backgroundColor: matchedDrain.map_color }}
+                >
+                  MPI {matchedDrain.mpi_score} • {matchedDrain.priority_tier}
                 </span>
               )}
             </div>
@@ -391,7 +410,9 @@ function ReportDetailModalInner({
             <h3 className="text-xs font-bold uppercase tracking-wide text-[#0B2545]">
               Citizen Photo Reports & Vision AI Analysis ({reportsList.length})
             </h3>
-            {reportsList.map((rep) => (
+            {reportsList.map((rep) => {
+              const repDrain = rep.drain_id ? drainById.get(rep.drain_id) : undefined;
+              return (
               <div
                 key={rep.id}
                 className="overflow-hidden rounded-xl border border-sky-200 bg-white shadow-xs"
@@ -414,7 +435,15 @@ function ReportDetailModalInner({
                     <span className="font-mono text-sm font-bold text-[#0B2545]">
                       {rep.ticket_code}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {repDrain && (
+                        <span
+                          className="rounded-full px-2 py-0.5 font-mono text-[10px] font-bold text-white"
+                          style={{ backgroundColor: repDrain.map_color }}
+                        >
+                          MPI {repDrain.mpi_score} • {repDrain.priority_tier}
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                           rep.status === "cleared"
@@ -481,7 +510,8 @@ function ReportDetailModalInner({
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

@@ -4,12 +4,13 @@ import { useMemo, useState } from "react";
 import PaginationBar, { DEFAULT_PAGE_SIZE } from "@/components/PaginationBar";
 import SafePhoto from "@/components/SafePhoto";
 import { formatISTDate, formatISTDateTime, getISTDateKey } from "@/lib/format";
-import type { ReportItem } from "@/lib/types";
+import type { DrainRiskItem, ReportItem } from "@/lib/types";
 
 export type DateWiseStatusFilter = "ALL" | "VERIFIED" | "ASSIGNED" | "CLEARED";
 
 interface DateWiseReportsBoxProps {
   reports: ReportItem[];
+  drains?: DrainRiskItem[];
   blockedSpamCount: number;
   search: string;
   controlledStatusFilter?: DateWiseStatusFilter;
@@ -21,6 +22,7 @@ interface DateWiseReportsBoxProps {
 
 export default function DateWiseReportsBox({
   reports,
+  drains = [],
   blockedSpamCount,
   search,
   controlledStatusFilter,
@@ -29,6 +31,10 @@ export default function DateWiseReportsBox({
   onInspectReport,
   onFocusLocation,
 }: DateWiseReportsBoxProps) {
+  const drainById = useMemo(
+    () => new Map(drains.map((d) => [d.id, d])),
+    [drains]
+  );
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [statusFilter, setStatusFilter] = useState<DateWiseStatusFilter>("ALL");
   const activeSortOrder = controlledSortOrder ?? sortOrder;
@@ -160,75 +166,103 @@ export default function DateWiseReportsBox({
 
       {/* Date-Grouped Report Cards */}
       <div className="mt-3 space-y-3">
-        {groupedByDate.map((grp) => (
-          <div key={grp.dateKey} className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-[#0B2545] px-2 py-0.5 text-[10px] font-bold text-white">
-                {grp.dateLabel}
-              </span>
-              <span className="h-px flex-1 bg-sky-200" />
-            </div>
+        {groupedByDate.map((grp) => {
+          const groupMpis = grp.items
+            .map((rep) => (rep.drain_id ? drainById.get(rep.drain_id)?.mpi_score : undefined))
+            .filter((score): score is number => typeof score === "number");
+          const maxGroupMpi = groupMpis.length > 0 ? Math.max(...groupMpis) : null;
 
-            {grp.items.map((rep) => (
-              <div
-                key={rep.id}
-                onClick={() => {
-                  onFocusLocation(rep.lat, rep.lng);
-                  onInspectReport(rep);
-                }}
-                className="flex cursor-pointer gap-3 rounded-xl border border-sky-200 bg-white p-2.5 shadow-xs transition hover:border-[#0284C7] hover:shadow-sm"
-              >
-                <SafePhoto
-                  src={rep.image_url}
-                  alt={rep.ticket_code}
-                  className="h-16 w-16 shrink-0 rounded-lg border border-sky-100 object-cover bg-slate-100"
-                  fallbackText="Photo"
-                />
-                <div className="min-w-0 flex-1 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="font-mono font-bold text-[#0B2545]">
-                      {rep.ticket_code}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          rep.status === "cleared"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : rep.status === "assigned" || rep.status === "in_progress"
-                              ? "bg-teal-100 text-teal-800"
-                              : "bg-sky-100 text-[#0369A1]"
-                        }`}
-                      >
-                        {rep.status}
-                      </span>
-                      <span className="text-[10px] font-medium text-slate-500">
-                        {formatISTDateTime(rep.created_at)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="mt-1 line-clamp-2 text-[11px] text-slate-700">
-                    {rep.ai_summary}
-                  </p>
-
-                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-900">
-                        Sev {rep.severity}/5 ({rep.estimated_depth})
-                      </span>
-                      <span className="rounded bg-[#F4F8FC] px-1.5 py-0.5 font-medium text-[#0B2545]">
-                        {rep.drain_code
-                          ? `${rep.drain_name ?? rep.drain_code} (${Math.round(rep.distance_to_drain_m ?? 0)}m)`
-                          : "Unmapped Area"}
-                      </span>
-                    </div>
-                    <span className="font-bold text-[#0284C7]">View Details →</span>
-                  </div>
-                </div>
+          return (
+            <div key={grp.dateKey} className="space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded-md bg-[#0B2545] px-2 py-0.5 text-[10px] font-bold text-white">
+                  {grp.dateLabel}
+                </span>
+                {maxGroupMpi !== null && (
+                  <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#0B2545] ring-1 ring-sky-200">
+                    Max MPI {maxGroupMpi.toFixed(1)}
+                  </span>
+                )}
+                <span className="h-px flex-1 bg-sky-200" />
               </div>
-            ))}
-          </div>
-        ))}
+
+              {grp.items.map((rep) => {
+                const linkedDrain = rep.drain_id ? drainById.get(rep.drain_id) : undefined;
+                return (
+                  <div
+                    key={rep.id}
+                    onClick={() => {
+                      onFocusLocation(rep.lat, rep.lng);
+                      onInspectReport(rep);
+                    }}
+                    className="flex cursor-pointer gap-3 rounded-xl border border-sky-200 bg-white p-2.5 shadow-xs transition hover:border-[#0284C7] hover:shadow-sm"
+                  >
+                    <SafePhoto
+                      src={rep.image_url}
+                      alt={rep.ticket_code}
+                      className="h-16 w-16 shrink-0 rounded-lg border border-sky-100 object-cover bg-slate-100"
+                      fallbackText="Photo"
+                    />
+                    <div className="min-w-0 flex-1 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-mono font-bold text-[#0B2545]">
+                          {rep.ticket_code}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              rep.status === "cleared"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : rep.status === "assigned" || rep.status === "in_progress"
+                                  ? "bg-teal-100 text-teal-800"
+                                  : "bg-sky-100 text-[#0369A1]"
+                            }`}
+                          >
+                            {rep.status}
+                          </span>
+                          <span className="text-[10px] font-medium text-slate-500">
+                            {formatISTDateTime(rep.created_at)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-700">
+                        {rep.ai_summary}
+                      </p>
+
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 font-bold text-amber-900">
+                            Sev {rep.severity}/5 ({rep.estimated_depth})
+                          </span>
+                          {linkedDrain ? (
+                            <span
+                              className="rounded px-1.5 py-0.5 font-mono font-bold text-white"
+                              style={{ backgroundColor: linkedDrain.map_color }}
+                              title={`Live MPI for ${linkedDrain.code}: ${linkedDrain.mpi_score} (${linkedDrain.priority_tier})`}
+                            >
+                              MPI {linkedDrain.mpi_score} • {linkedDrain.priority_tier}
+                            </span>
+                          ) : (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-600">
+                              MPI Unmapped
+                            </span>
+                          )}
+                          <span className="rounded bg-[#F4F8FC] px-1.5 py-0.5 font-medium text-[#0B2545]">
+                            {rep.drain_code
+                              ? `${rep.drain_name ?? rep.drain_code} (${Math.round(rep.distance_to_drain_m ?? 0)}m)`
+                              : "Unmapped Area"}
+                          </span>
+                        </div>
+                        <span className="font-bold text-[#0284C7]">View Details →</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
 
         {pageItems.length === 0 && (
           <p className="py-6 text-center text-xs text-slate-500">

@@ -89,7 +89,28 @@ CREATE TABLE IF NOT EXISTS weather_cache (
     fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 6. PUBLIC-READ STORAGE BUCKETS (Uploads routed exclusively via Backend Service Role)
+-- 6. PIPELINE SILT LOGS (Audit Trail of Worker Cleanup Silt % & Date)
+CREATE TABLE IF NOT EXISTS pipeline_silt_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    drain_id UUID NOT NULL REFERENCES drains(id) ON DELETE CASCADE,
+    task_id UUID REFERENCES maintenance_tasks(id) ON DELETE SET NULL,
+    drain_code TEXT NOT NULL,
+    drain_name TEXT NOT NULL,
+    ward TEXT NOT NULL DEFAULT '',
+    silt_before_pct INTEGER NOT NULL CHECK (silt_before_pct BETWEEN 0 AND 100),
+    silt_after_pct INTEGER NOT NULL CHECK (silt_after_pct BETWEEN 0 AND 100),
+    assigned_crew TEXT NOT NULL DEFAULT '',
+    after_image_url TEXT,
+    ai_summary TEXT NOT NULL DEFAULT '',
+    worker_ip TEXT,
+    gps_distance_m DOUBLE PRECISION,
+    log_line TEXT NOT NULL DEFAULT '',
+    logged_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_silt_logs_drain_logged ON pipeline_silt_logs(drain_id, logged_at DESC);
+CREATE INDEX IF NOT EXISTS idx_silt_logs_logged_at ON pipeline_silt_logs(logged_at DESC);
+
+-- 7. PUBLIC-READ STORAGE BUCKETS (Uploads routed exclusively via Backend Service Role)
 INSERT INTO storage.buckets (id, name, public)
 VALUES
     ('report-images', 'report-images', TRUE),
@@ -118,7 +139,7 @@ BEGIN
     END IF;
 END $$;
 
--- 7. EXPLICIT SERVICE ROLE GRANTS (Backend-only writes via SUPABASE_SERVICE_ROLE_KEY)
+-- 8. EXPLICIT SERVICE ROLE GRANTS (Backend-only writes via SUPABASE_SERVICE_ROLE_KEY)
 GRANT USAGE ON SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;

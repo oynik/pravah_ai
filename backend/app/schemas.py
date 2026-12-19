@@ -48,6 +48,10 @@ class DrainRiskItem(BaseModel):
     latest_report_ticket: str | None = None
     latest_report_image_url: str | None = None
     latest_report_at: str | None = None
+    last_silt_logged_at: str | None = None
+    last_silt_before_pct: int | None = None
+    last_silt_after_pct: int | None = None
+    last_silt_log_line: str | None = None
 
 
 class DrainRiskKPIs(BaseModel):
@@ -68,11 +72,35 @@ class DrainsRiskResponse(BaseModel):
     drains: list[DrainRiskItem]
 
 
+class PipelineSiltLogItem(BaseModel):
+    id: str
+    drain_id: str
+    task_id: str | None = None
+    drain_code: str
+    drain_name: str
+    ward: str = ""
+    silt_before_pct: int
+    silt_after_pct: int
+    assigned_crew: str = ""
+    after_image_url: str | None = None
+    ai_summary: str = ""
+    worker_ip: str | None = None
+    gps_distance_m: float | None = None
+    log_line: str = ""
+    logged_at: str
+
+
+class PipelineSiltLogsResponse(BaseModel):
+    logs: list[PipelineSiltLogItem]
+    total_count: int
+
+
 class DrainDetailResponse(BaseModel):
     drain: DrainRiskItem
     historical_logs: list[dict[str, Any]]
     recent_reports: list[dict[str, Any]]
     maintenance_tasks: list[dict[str, Any]]
+    silt_logs: list[PipelineSiltLogItem] = Field(default_factory=list)
 
 
 class HotspotCluster(BaseModel):
@@ -277,6 +305,7 @@ class MaintenanceResolveResponse(BaseModel):
     cleanup_verdict: CleanupVerdict
     location_verification: dict[str, Any] | None = None
     remaining_open_tasks: int = 0
+    silt_log: PipelineSiltLogItem | None = None
     message: str
 
 

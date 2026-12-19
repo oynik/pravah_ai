@@ -29,6 +29,8 @@ from app.schemas import (
     MaintenanceTaskDetailItem,
     MaintenanceTaskResponse,
     MaintenanceTasksListResponse,
+    PipelineSiltLogItem,
+    PipelineSiltLogsResponse,
     ReportItem,
 )
 from app.services.geo_math import (
@@ -41,6 +43,11 @@ from app.services.geo_math import (
 from app.services.mpi_engine import (
     evaluate_all_drains_state,
     recommend_dispatch_for_cluster,
+)
+from app.services.silt_log_service import (
+    fetch_pipeline_silt_logs,
+    format_confined_silt_log,
+    record_pipeline_silt_log,
 )
 from app.services.weather_service import get_live_or_cached_weather
 
@@ -543,6 +550,20 @@ def list_maintenance_tasks(
     )
 
 
+@router.get("/silt-logs", response_model=PipelineSiltLogsResponse)
+def list_pipeline_silt_logs(
+    drain_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> PipelineSiltLogsResponse:
+    """Return latest pipeline silt cleanup audit logs (date cleaned, silt before/after %, crew)."""
+    supabase = get_supabase()
+    logs = fetch_pipeline_silt_logs(supabase=supabase, drain_id=drain_id, limit=limit)
+    return PipelineSiltLogsResponse(
+        logs=[PipelineSiltLogItem(**row) for row in logs],
+        total_count=len(logs),
+    )
+
+
 @router.post("/assign", response_model=MaintenanceTaskResponse)
 async def assign_crew(payload: MaintenanceAssignRequest) -> MaintenanceTaskResponse:
     """Create/update drain dispatch and expand any unassigned verified reports into individual tasks."""
@@ -778,8 +799,24 @@ async def _execute_verified_resolution(
 
     now_iso = datetime.now(timezone.utc).isoformat()
     clean_notes = worker_notes.strip()
-    audit_tag = f"[Verified: {loc_check['gps_distance_m']}m • IP {loc_check['worker_ip']}]"
-    combined_notes = f"{clean_notes} {audit_tag}".strip()
+    crew_used = str(
+        (target_task.get("assigned_crew") if target_task else None) or "KDMC Field Rapid Unit"
+    )
+    silt_before = max(0, min(100, int(drain_row.get("silt_level_pct") or 0)))
+    silt_after = max(5, min(25, int(cleanup_verdict.residual_blockage_pct)))
+    confined_log_line = format_confined_silt_log(
+        logged_at=now_iso,
+        drain_code=str(drain_row.get("code") or "KDMC-PIPE"),
+        drain_name=str(drain_row.get("name") or "KDMC Drain Pipeline"),
+        silt_before_pct=silt_before,
+        silt_after_pct=silt_after,
+        assigned_crew=crew_used,
+        gps_distance_m=loc_check.get("gps_distance_m"),
+        worker_ip=loc_check.get("worker_ip"),
+    )
+    combined_notes = (
+        f"{clean_notes} | {confined_log_line}" if clean_notes else confined_log_line
+    )
 
     if target_task:
         task_row = (
@@ -802,7 +839,7 @@ async def _execute_verified_resolution(
             .insert(
                 {
                     "drain_id": drain_id,
-                    "assigned_crew": "KDMC Field Rapid Unit",
+                    "assigned_crew": crew_used,
                     "status": "resolved",
                     "after_image_url": after_image_url,
                     "worker_notes": combined_notes,
@@ -813,6 +850,19 @@ async def _execute_verified_resolution(
             .execute()
             .data[0]
         )
+
+    silt_entry = record_pipeline_silt_log(
+        supabase=supabase,
+        drain_row=drain_row,
+        task_id=str(task_row["id"]),
+        assigned_crew=crew_used,
+        residual_blockage_pct=cleanup_verdict.residual_blockage_pct,
+        after_image_url=after_image_url,
+        ai_summary=cleanup_verdict.ai_summary,
+        worker_ip=loc_check.get("worker_ip"),
+        gps_distance_m=loc_check.get("gps_distance_m"),
+        logged_at=now_iso,
+    )
 
     if linked_report_id:
         supabase.table("citizen_reports").update({"status": "cleared"}).eq(
@@ -837,7 +887,7 @@ async def _execute_verified_resolution(
 
     if remaining_count == 0:
         supabase.table("drains").update(
-            {"last_cleaned_at": now_iso, "silt_level_pct": 5}
+            {"last_cleaned_at": now_iso, "silt_level_pct": silt_after}
         ).eq("id", drain_id).execute()
 
     weather = await get_live_or_cached_weather(supabase)
@@ -863,6 +913,7 @@ async def _execute_verified_resolution(
         cleanup_verdict=cleanup_verdict,
         location_verification=loc_check,
         remaining_open_tasks=remaining_count,
+        silt_log=PipelineSiltLogItem(**silt_entry),
         message=msg,
     )
 

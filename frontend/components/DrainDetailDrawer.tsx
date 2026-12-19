@@ -285,13 +285,22 @@ function DrainDetailDrawerContent({
             <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
               <div className="text-slate-500">Silt Buildup</div>
               <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
-                {currentDrain.silt_level_pct}%
+                {currentDrain.last_silt_after_pct ?? currentDrain.silt_level_pct}%
+                {currentDrain.last_silt_before_pct != null &&
+                  currentDrain.last_silt_before_pct !== (currentDrain.last_silt_after_pct ?? currentDrain.silt_level_pct) && (
+                    <span className="ml-1 text-[10px] font-normal text-slate-500">
+                      (was {currentDrain.last_silt_before_pct}%)
+                    </span>
+                  )}
               </div>
             </div>
             <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
-              <div className="text-slate-500">Days Since Cleaned</div>
+              <div className="text-slate-500">Last Clean / Age</div>
               <div className="mt-0.5 font-mono font-bold text-[#0F172A]">
                 {currentDrain.days_since_cleaned.toFixed(0)}d
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                {formatISTDate(currentDrain.last_silt_logged_at || currentDrain.last_cleaned_at)}
               </div>
             </div>
             <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
@@ -337,6 +346,42 @@ function DrainDetailDrawerContent({
             </div>
             {assignMsg && (
               <p className="mt-2 text-xs font-medium text-emerald-700">{assignMsg}</p>
+            )}
+          </div>
+
+          {/* Pipeline Silt Audit Logs */}
+          <div>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+              Pipeline Silt Cleanup Logs ({loading ? "..." : detail?.silt_logs?.length ?? 0})
+            </h3>
+            {loading ? (
+              <p className="text-xs text-slate-400">Loading silt logs...</p>
+            ) : detail?.silt_logs && detail.silt_logs.length > 0 ? (
+              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                {detail.silt_logs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-lg border border-emerald-200/80 bg-[#F2FBF9] px-3 py-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-mono font-bold text-[#0B2545]">
+                        {log.drain_code} • Silt {log.silt_before_pct}% → {log.silt_after_pct}%
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {formatISTDateTime(log.logged_at)}
+                      </span>
+                    </div>
+                    <div className="mt-1 break-all font-mono text-[10px] text-slate-600">
+                      {log.log_line}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">
+                Last baseline clean: {formatISTDateTime(currentDrain.last_cleaned_at)} • Current silt:{" "}
+                {currentDrain.silt_level_pct}%
+              </p>
             )}
           </div>
 

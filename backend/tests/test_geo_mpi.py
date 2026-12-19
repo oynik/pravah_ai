@@ -509,3 +509,124 @@ def test_lookup_ticket_ignores_stale_resolved_drain_task(monkeypatch) -> None:
     assert res_assigned.report.status == "assigned"
     assert res_assigned.assigned_crew == "Ward A (Kalyan West) — Desilting Crew 1"
     assert res_assigned.task_status == "assigned"
+
+
+def test_pipeline_silt_log_print_persist_and_fallback(capsys) -> None:
+    from app.services.silt_log_service import (
+        build_latest_silt_map,
+        fetch_pipeline_silt_logs,
+        record_pipeline_silt_log,
+    )
+
+    class _MockTable:
+        def __init__(self, name: str, db: dict, fail_silt_table: bool = False) -> None:
+            self.name = name
+            self.db = db
+            self.fail_silt_table = fail_silt_table
+            self._eq_filters: list[tuple[str, object]] = []
+            self._limit: int | None = None
+            self._insert_payload: dict | None = None
+
+        def select(self, *_args):
+            return self
+
+        def eq(self, col: str, val: object):
+            self._eq_filters.append((col, val))
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, n: int):
+            self._limit = n
+            return self
+
+        def insert(self, payload: dict):
+            self._insert_payload = dict(payload)
+            return self
+
+        def execute(self):
+            if self.name == "pipeline_silt_logs" and self.fail_silt_table:
+                raise RuntimeError("PGRST205: table pipeline_silt_logs does not exist")
+
+            if self._insert_payload is not None:
+                row = {"id": f"silt-{len(self.db[self.name]) + 1}", **self._insert_payload}
+                self.db[self.name].append(row)
+                return type("Resp", (), {"data": [row]})()
+
+            rows = list(self.db.get(self.name, []))
+            for col, val in self._eq_filters:
+                rows = [r for r in rows if r.get(col) == val]
+            if self._limit is not None:
+                rows = rows[: self._limit]
+            return type("Resp", (), {"data": rows})()
+
+    class _MockSupabase:
+        def __init__(self, db: dict, fail_silt_table: bool = False) -> None:
+            self.db = db
+            self.fail_silt_table = fail_silt_table
+
+        def table(self, name: str):
+            return _MockTable(name, self.db, fail_silt_table=self.fail_silt_table)
+
+    drain = {
+        "id": "drain-1",
+        "code": "KDMC-W1-001",
+        "name": "Kalyan Station Rd Underpass",
+        "ward": "Ward A - Kalyan West",
+        "silt_level_pct": 74,
+        "last_cleaned_at": "2026-11-10T04:00:00+00:00",
+    }
+    db_state: dict[str, list[dict]] = {
+        "drains": [drain],
+        "pipeline_silt_logs": [],
+        "maintenance_tasks": [
+            {
+                "id": "task-fallback-1",
+                "drain_id": "drain-1",
+                "assigned_crew": "Ward A (Kalyan West) — Desilting Crew 1",
+                "status": "resolved",
+                "worker_notes": "[SILT LOG] 19 Dec 2026, 10:15 AM IST | Pipe: KDMC-W1-001 (Kalyan Station Rd Underpass) | Silt: 74% -> 12% | Crew: Ward A",
+                "resolved_at": "2026-12-19T04:45:00+00:00",
+                "created_at": "2026-12-19T04:00:00+00:00",
+            }
+        ],
+    }
+
+    # 1) Normal Postgres persistence + confined stdout log line
+    sb_ok = _MockSupabase(db_state, fail_silt_table=False)
+    entry = record_pipeline_silt_log(
+        supabase=sb_ok,
+        drain_row=drain,
+        task_id="task-1",
+        assigned_crew="Ward A (Kalyan West) — Desilting Crew 1",
+        residual_blockage_pct=12,
+        after_image_url="https://example.com/after.jpg",
+        ai_summary="Grate cleared cleanly.",
+        worker_ip="182.66.212.70",
+        gps_distance_m=42.5,
+        logged_at="2026-12-19T04:45:00+00:00",
+    )
+    captured = capsys.readouterr()
+    assert "[SILT LOG]" in captured.out
+    assert "Pipe: KDMC-W1-001" in captured.out
+    assert "Silt: 74% -> 12%" in captured.out
+    assert entry["silt_before_pct"] == 74
+    assert entry["silt_after_pct"] == 12
+    assert len(db_state["pipeline_silt_logs"]) == 1
+
+    logs_ok = fetch_pipeline_silt_logs(sb_ok, drain_id="drain-1", limit=10)
+    assert len(logs_ok) >= 1
+    assert logs_ok[0]["drain_code"] == "KDMC-W1-001"
+    assert logs_ok[0]["silt_after_pct"] == 12
+
+    latest_map = build_latest_silt_map(sb_ok, [drain])
+    assert latest_map["drain-1"]["last_silt_after_pct"] == 12
+    assert latest_map["drain-1"]["last_silt_logged_at"] == "2026-12-19T04:45:00+00:00"
+
+    # 2) Pre-migration fallback: even if pipeline_silt_logs raises PGRST205, history still works
+    sb_fallback = _MockSupabase(db_state, fail_silt_table=True)
+    logs_fb = fetch_pipeline_silt_logs(sb_fallback, drain_id="drain-1", limit=10)
+    assert len(logs_fb) == 1
+    assert logs_fb[0]["silt_before_pct"] == 74
+    assert logs_fb[0]["silt_after_pct"] == 12

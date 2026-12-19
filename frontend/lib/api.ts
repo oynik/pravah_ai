@@ -11,6 +11,7 @@ import type {
   MaintenanceResolveResponse,
   MaintenanceTaskResponse,
   MaintenanceTasksListResponse,
+  PipelineSiltLogsResponse,
   ReportSubmitResponse,
   ReportsListResponse,
   ReportTicketResponse,
@@ -329,6 +330,17 @@ export function fetchMaintenanceTasks(
   if (crew && crew !== "ALL") params.set("crew", crew);
   return requestJson<MaintenanceTasksListResponse>(
     `/api/maintenance/tasks?${params.toString()}`
+  );
+}
+
+export function fetchPipelineSiltLogs(
+  drainId?: string,
+  limit = 50
+): Promise<PipelineSiltLogsResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (drainId) params.set("drain_id", drainId);
+  return requestJson<PipelineSiltLogsResponse>(
+    `/api/maintenance/silt-logs?${params.toString()}`
   );
 }
 

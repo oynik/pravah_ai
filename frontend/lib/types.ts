@@ -42,6 +42,10 @@ export interface DrainRiskItem {
   latest_report_ticket?: string | null;
   latest_report_image_url?: string | null;
   latest_report_at?: string | null;
+  last_silt_logged_at?: string | null;
+  last_silt_before_pct?: number | null;
+  last_silt_after_pct?: number | null;
+  last_silt_log_line?: string | null;
 }
 
 export interface DrainRiskKPIs {
@@ -74,11 +78,35 @@ export interface HistoricalLogItem {
   cleared_in_hours: number;
 }
 
+export interface PipelineSiltLogItem {
+  id: string;
+  drain_id: string;
+  task_id?: string | null;
+  drain_code: string;
+  drain_name: string;
+  ward: string;
+  silt_before_pct: number;
+  silt_after_pct: number;
+  assigned_crew: string;
+  after_image_url?: string | null;
+  ai_summary: string;
+  worker_ip?: string | null;
+  gps_distance_m?: number | null;
+  log_line: string;
+  logged_at: string;
+}
+
+export interface PipelineSiltLogsResponse {
+  logs: PipelineSiltLogItem[];
+  total_count: number;
+}
+
 export interface DrainDetailResponse {
   drain: DrainRiskItem;
   historical_logs: HistoricalLogItem[];
   recent_reports: ReportItem[];
   maintenance_tasks: Record<string, unknown>[];
+  silt_logs?: PipelineSiltLogItem[];
 }
 
 export interface HotspotCluster {
@@ -290,6 +318,7 @@ export interface MaintenanceResolveResponse {
   cleanup_verdict: CleanupVerdict;
   location_verification?: LocationVerificationInfo | null;
   remaining_open_tasks: number;
+  silt_log?: PipelineSiltLogItem | null;
   message: string;
 }
 

@@ -5,7 +5,11 @@ import MobilePortalHeader from "@/components/MobilePortalHeader";
 import PaginationBar from "@/components/PaginationBar";
 import SafePhoto from "@/components/SafePhoto";
 import WorkOrderCard from "@/components/WorkOrderCard";
-import { fetchMaintenancePriorities, fetchMaintenanceTasks } from "@/lib/api";
+import {
+  fetchMaintenancePriorities,
+  fetchMaintenanceTasks,
+  fetchPipelineSiltLogs,
+} from "@/lib/api";
 import { KDMC_CREWS } from "@/lib/crews";
 import { formatISTDateTime, isTodayIST } from "@/lib/format";
 import { subscribeLiveSync } from "@/lib/liveSync";
@@ -13,6 +17,7 @@ import type {
   MaintenancePriorityItem,
   MaintenanceResolveResponse,
   MaintenanceTaskDetailItem,
+  PipelineSiltLogItem,
 } from "@/lib/types";
 
 type WorkerTab = "ordered" | "today" | "unresolved" | "completed";
@@ -20,6 +25,7 @@ type WorkerTab = "ordered" | "today" | "unresolved" | "completed";
 export default function WorkerAppPage() {
   const [priorities, setPriorities] = useState<MaintenancePriorityItem[]>([]);
   const [allTasks, setAllTasks] = useState<MaintenanceTaskDetailItem[]>([]);
+  const [siltLogs, setSiltLogs] = useState<PipelineSiltLogItem[]>([]);
   const [crewFilter, setCrewFilter] = useState<string>("ALL");
   const [activeTab, setActiveTab] = useState<WorkerTab>("ordered");
   const [pageSize, setPageSize] = useState<5 | 10>(5);
@@ -35,6 +41,7 @@ export default function WorkerAppPage() {
   const [todayPage, setTodayPage] = useState(1);
   const [unresolvedPage, setUnresolvedPage] = useState(1);
   const [completedPage, setCompletedPage] = useState(1);
+  const [siltLogPage, setSiltLogPage] = useState(1);
 
   const [workerCoords, setWorkerCoords] = useState<{
     lat: number;
@@ -96,8 +103,9 @@ export default function WorkerAppPage() {
       Promise.allSettled([
         fetchMaintenancePriorities(null),
         fetchMaintenanceTasks("all"),
+        fetchPipelineSiltLogs(undefined, 30),
       ])
-        .then(([prioRes, tasksRes]) => {
+        .then(([prioRes, tasksRes, siltRes]) => {
           if (!active) return;
           if (prioRes.status === "fulfilled") {
             const items = prioRes.value.priorities;
@@ -125,6 +133,9 @@ export default function WorkerAppPage() {
           }
           if (tasksRes.status === "fulfilled") {
             setAllTasks(tasksRes.value.tasks);
+          }
+          if (siltRes.status === "fulfilled") {
+            setSiltLogs(siltRes.value.logs);
           }
         })
         .finally(() => {
@@ -226,6 +237,13 @@ export default function WorkerAppPage() {
   const visibleCompleted = completedTasks.slice(
     (safeCompletedPage - 1) * pageSize,
     safeCompletedPage * pageSize
+  );
+
+  const siltLogsTotalPages = Math.max(1, Math.ceil(siltLogs.length / pageSize));
+  const safeSiltLogPage = Math.min(siltLogPage, siltLogsTotalPages);
+  const visibleSiltLogs = siltLogs.slice(
+    (safeSiltLogPage - 1) * pageSize,
+    safeSiltLogPage * pageSize
   );
 
   const handleUpdated = (resolvedInfo?: MaintenanceResolveResponse) => {
@@ -365,18 +383,35 @@ export default function WorkerAppPage() {
           </div>
         )}
 
-        {/* Simple Green Completion Message */}
+        {/* Simple Green Completion Message + Confined Silt Audit Print Log */}
         {resolvedBanner && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+          <div className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
             <div className="font-bold text-emerald-950">
               ✓ Work Verified &amp; Completed!
             </div>
-            <p className="mt-1">{resolvedBanner.cleanup_verdict.ai_summary}</p>
-            <p className="mt-1 font-semibold">
+            <p>{resolvedBanner.cleanup_verdict.ai_summary}</p>
+            <p className="font-semibold">
               {resolvedBanner.remaining_open_tasks > 0
                 ? `${resolvedBanner.remaining_open_tasks} more task(s) left in this area.`
                 : `Area cleared cleanly (${resolvedBanner.updated_drain.code}).`}
             </p>
+            {resolvedBanner.silt_log && (
+              <div className="rounded-xl border border-emerald-300/80 bg-white p-2.5 text-[11px] text-[#0B2545]">
+                <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                  <span>
+                    Pipe: {resolvedBanner.silt_log.drain_code} (Silt{" "}
+                    {resolvedBanner.silt_log.silt_before_pct}% →{" "}
+                    {resolvedBanner.silt_log.silt_after_pct}%)
+                  </span>
+                  <span className="text-[10px] font-semibold text-emerald-700">
+                    {formatISTDateTime(resolvedBanner.silt_log.logged_at)}
+                  </span>
+                </div>
+                <div className="mt-1 break-all font-mono text-[10px] text-slate-600">
+                  {resolvedBanner.silt_log.log_line}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -560,6 +595,57 @@ export default function WorkerAppPage() {
                   pageSize={pageSize}
                   onPageChange={setCompletedPage}
                   label="completed tasks"
+                />
+              </section>
+            )}
+
+            {/* 4. SAVED PIPELINE SILT AUDIT LOGS (Postgres History) */}
+            {(activeTab === "ordered" || activeTab === "completed") && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_2px_10px_rgba(11,37,69,0.03)]">
+                <div className="mb-3">
+                  <h2 className="text-sm font-bold text-[#0B2545]">
+                    4. Pipeline Silt Audit Logs ({siltLogs.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Saved date &amp; silt % reading of last pipeline cleanups
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  {visibleSiltLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="rounded-xl border border-slate-200/80 bg-[#F8FBFF] p-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="font-mono font-bold text-[#0B2545]">
+                          {log.drain_code} • {log.drain_name}
+                        </span>
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
+                          Silt {log.silt_before_pct}% → {log.silt_after_pct}%
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[11px] font-medium text-slate-600">
+                        Date: {formatISTDateTime(log.logged_at)} • {log.assigned_crew || "KDMC Crew"}
+                      </div>
+                      <div className="mt-1.5 break-all rounded-lg bg-white px-2.5 py-1.5 font-mono text-[10px] text-slate-700">
+                        {log.log_line}
+                      </div>
+                    </div>
+                  ))}
+                  {visibleSiltLogs.length === 0 && (
+                    <p className="rounded-xl border border-dashed border-slate-200 py-5 text-center text-xs text-slate-500">
+                      No pipeline silt logs recorded yet. Upload a clean photo to log one.
+                    </p>
+                  )}
+                </div>
+
+                <PaginationBar
+                  currentPage={safeSiltLogPage}
+                  totalItems={siltLogs.length}
+                  pageSize={pageSize}
+                  onPageChange={setSiltLogPage}
+                  label="pipeline silt logs"
                 />
               </section>
             )}

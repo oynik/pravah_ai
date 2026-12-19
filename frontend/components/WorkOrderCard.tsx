@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AiUploadProgressBar from "@/components/AiUploadProgressBar";
 import SafePhoto from "@/components/SafePhoto";
 import {
@@ -67,11 +67,104 @@ export default function WorkOrderCard({
   } = item;
 
   const [proofFile, setProofFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [busyAction, setBusyAction] = useState<"start" | "resolve" | null>(null);
   const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [rejectedVerdict, setRejectedVerdict] = useState<CleanupVerdict | null>(null);
+
+  const cameraFallbackRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCameraStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleSelectProofFile = (selected: File | null) => {
+    setProofFile(selected);
+    setPreviewUrl(selected ? URL.createObjectURL(selected) : null);
+    setErrorMsg(null);
+    setRejectedVerdict(null);
+    setCameraError(null);
+  };
+
+  const handleOpenCamera = async () => {
+    setCameraError(null);
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      cameraFallbackRef.current?.click();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => {});
+        }
+      });
+    } catch {
+      setCameraError("Opening device camera picker instead...");
+      cameraFallbackRef.current?.click();
+    }
+  };
+
+  const handleCapturePhoto = () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      setCameraError("Camera still warming up — try clicking again or use Upload Photo.");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const captured = new File([blob], `cleanup_${drain.code}_${Date.now()}.jpg`, {
+          type: "image/jpeg",
+        });
+        handleSelectProofFile(captured);
+        stopCameraStream();
+      },
+      "image/jpeg",
+      0.92
+    );
+  };
 
   const targetLat = report_lat ?? drain.lat;
   const targetLng = report_lng ?? drain.lng;
@@ -81,6 +174,9 @@ export default function WorkOrderCard({
     ? Math.round(haversineMeters(workerCoords.lat, workerCoords.lng, targetLat, targetLng))
     : null;
   const isNearSite = distanceM !== null && distanceM <= 1500;
+
+  const lastSiltDate = drain.last_silt_logged_at || drain.last_cleaned_at;
+  const currentSiltPct = drain.last_silt_after_pct ?? drain.silt_level_pct;
 
   const statusPill =
     task_status === "in_progress"
@@ -108,7 +204,7 @@ export default function WorkOrderCard({
 
   const handleResolve = async () => {
     if (!proofFile) {
-      setErrorMsg("Please take or upload a photo of the clean drain first.");
+      setErrorMsg("Please click a camera photo or upload a gallery photo of the clean drain first.");
       return;
     }
     if (!workerCoords) {
@@ -134,7 +230,7 @@ export default function WorkOrderCard({
         task_id,
         (state) => setUploadProgress(state)
       );
-      setProofFile(null);
+      handleSelectProofFile(null);
       setNotes("");
       broadcastLiveSync("task_resolved", { ticketCode: ticket_code ?? undefined });
       onUpdated(res);
@@ -184,8 +280,28 @@ export default function WorkOrderCard({
         </div>
       </div>
 
+      {/* Pipeline & Last Silt Audit Strip */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11px]">
+        <span className="font-mono font-bold text-[#0B2545]">
+          Pipe: {drain.code}
+        </span>
+        <span className="text-slate-600">
+          Last Silt Check:{" "}
+          <strong className="text-[#0B2545]">{formatISTDateTime(lastSiltDate)}</strong>
+        </span>
+        <span
+          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+            currentSiltPct >= 50
+              ? "bg-amber-100 text-amber-900"
+              : "bg-emerald-100 text-emerald-800"
+          }`}
+        >
+          Silt {currentSiltPct}%
+        </span>
+      </div>
+
       {/* Plain-Language "What To Do" Section */}
-      <div className="mt-3 rounded-xl bg-[#F8FBFF] p-3 text-xs">
+      <div className="mt-2.5 rounded-xl bg-[#F8FBFF] p-3 text-xs">
         <div className="font-bold text-[#0B2545]">What to do:</div>
         <p className="mt-0.5 text-slate-700">
           {report_ai_summary || "Clean the drain grate, clear mud and plastic, and let water flow."}
@@ -252,28 +368,100 @@ export default function WorkOrderCard({
         </button>
       )}
 
-      {/* Step 2: Easy Clean Drain Photo Upload Box */}
+      {/* Step 2: Camera Capture + Gallery Upload Box */}
       <div className="mt-3 space-y-2.5 rounded-xl border border-sky-200/80 bg-[#F4F8FC] p-3">
         <div className="text-xs font-bold text-[#0B2545]">
-          Upload Photo After Cleaning Drain
+          Click Camera or Upload Photo After Cleaning Drain
         </div>
 
-        <label className="flex min-h-[54px] cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-sky-300 bg-white px-3 py-2 text-center text-xs font-bold text-[#0B2545] hover:border-[#0284C7]">
-          <span>
-            {proofFile ? `✓ Selected: ${proofFile.name}` : "📷 Tap to Take Clean Photo"}
-          </span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={(e) => {
-              setProofFile(e.target.files?.[0] ?? null);
-              setErrorMsg(null);
-              setRejectedVerdict(null);
-            }}
-            className="hidden"
-          />
-        </label>
+        {/* Dual Mobile-Friendly Buttons: Take Camera Photo vs Upload Gallery Photo */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleOpenCamera}
+            disabled={busyAction !== null}
+            className="flex min-h-[48px] items-center justify-center rounded-xl border border-[#0284C7] bg-white px-2.5 py-2 text-center text-xs font-bold text-[#0284C7] transition hover:bg-sky-50 disabled:opacity-50"
+          >
+            📷 Take Camera Photo
+          </button>
+
+          <label className="flex min-h-[48px] cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-center text-xs font-bold text-[#0B2545] transition hover:border-[#0284C7]">
+            <span>📁 Upload Photo</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => handleSelectProofFile(e.target.files?.[0] ?? null)}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        {/* Hidden native camera fallback when desktop/device browser blocks WebRTC */}
+        <input
+          ref={cameraFallbackRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(e) => handleSelectProofFile(e.target.files?.[0] ?? null)}
+          className="hidden"
+        />
+
+        {cameraError && (
+          <p className="text-[11px] font-medium text-amber-800">{cameraError}</p>
+        )}
+
+        {/* Live Camera Viewfinder */}
+        {cameraOpen && (
+          <div className="space-y-2 rounded-xl border border-sky-300 bg-[#0B2545] p-2.5 text-white">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              className="max-h-56 w-full rounded-lg bg-black object-cover"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleCapturePhoto}
+                className="min-h-[42px] flex-1 rounded-full bg-emerald-500 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-600"
+              >
+                📸 Click &amp; Save Photo
+              </button>
+              <button
+                type="button"
+                onClick={stopCameraStream}
+                className="min-h-[42px] rounded-full bg-white/15 px-4 py-2 text-xs font-bold text-white hover:bg-white/25"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Selected Proof Photo Preview */}
+        {previewUrl && proofFile && (
+          <div className="overflow-hidden rounded-xl border border-sky-200 bg-white">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={previewUrl}
+              alt="Clean drain proof preview"
+              className="max-h-48 w-full bg-slate-50 object-contain"
+            />
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-1.5 text-[11px]">
+              <span className="truncate font-semibold text-emerald-700">
+                ✓ Ready: {proofFile.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSelectProofFile(null)}
+                className="shrink-0 font-bold text-rose-600 hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
 
         <input
           type="text"

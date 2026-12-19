@@ -205,6 +205,10 @@ def evaluate_all_drains_state(
     )
     inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
+    from app.services.silt_log_service import build_latest_silt_map
+
+    latest_silt_map = build_latest_silt_map(supabase, drains)
+
     scored_drains: list[dict[str, Any]] = []
     for drain, rf in zip(drains, rf_predictions):
         did = str(drain["id"])
@@ -220,6 +224,7 @@ def evaluate_all_drains_state(
         mpi_data = compute_mpi(rf["risk_score"], freq_score, cit_score, imp_score)
         task = active_task_by_drain.get(did)
         latest_rep = latest_report_by_drain.get(did)
+        silt_meta = latest_silt_map.get(did, {})
 
         scored_drains.append(
             {
@@ -248,6 +253,10 @@ def evaluate_all_drains_state(
                 "latest_report_ticket": latest_rep.get("ticket_code") if latest_rep else None,
                 "latest_report_image_url": latest_rep.get("image_url") if latest_rep else None,
                 "latest_report_at": str(latest_rep["created_at"]) if latest_rep and latest_rep.get("created_at") else None,
+                "last_silt_logged_at": silt_meta.get("last_silt_logged_at"),
+                "last_silt_before_pct": silt_meta.get("last_silt_before_pct"),
+                "last_silt_after_pct": silt_meta.get("last_silt_after_pct"),
+                "last_silt_log_line": silt_meta.get("last_silt_log_line"),
                 **mpi_data,
             }
         )

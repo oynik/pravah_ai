@@ -7,8 +7,9 @@ from fastapi import APIRouter, HTTPException, Query
 from app.db import get_supabase
 from app.ml.hotspot_detector import compute_frequency_score, detect_hotspots
 from app.ml.risk_predictor import risk_predictor
-from app.schemas import DrainDetailResponse, DrainRiskItem, DrainsRiskResponse
+from app.schemas import DrainDetailResponse, DrainRiskItem, DrainsRiskResponse, PipelineSiltLogItem
 from app.services.mpi_engine import evaluate_all_drains_state
+from app.services.silt_log_service import fetch_pipeline_silt_logs
 from app.services.weather_service import get_live_or_cached_weather
 
 router = APIRouter(prefix="/api/drains", tags=["Drains & Risk"])
@@ -111,10 +112,17 @@ async def get_drain_detail(
         .limit(10)
         .execute()
     )
+    silt_logs = fetch_pipeline_silt_logs(
+        supabase=supabase,
+        drain_id=drain_id,
+        limit=20,
+        drains_cache=[drain],
+    )
 
     return DrainDetailResponse(
         drain=DrainRiskItem(**drain),
         historical_logs=hist_res.data or [],
         recent_reports=rep_res.data or [],
         maintenance_tasks=task_res.data or [],
+        silt_logs=[PipelineSiltLogItem(**item) for item in silt_logs],
     )

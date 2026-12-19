@@ -111,7 +111,7 @@ export default function PriorityZonesBox({
             )}
           </div>
           <p className="mt-0.5 text-[11px] text-amber-900/80">
-            Ranked municipal priority (0.35×Risk + 0.30×Freq + 0.20×Citizen + 0.15×Importance)
+            Ranked municipal priority (0.35×Risk + 0.25×Freq + 0.25×Citizen + 0.15×Importance)
           </p>
         </div>
 

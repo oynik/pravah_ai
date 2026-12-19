@@ -99,7 +99,7 @@ export default function OfficerCommandPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       fetchDrainsRisk(debouncedSim),
       fetchHotspots(),
       fetchReports(false),
@@ -108,22 +108,44 @@ export default function OfficerCommandPage() {
     ])
       .then(([riskRes, hotspotRes, reportsRes, collectivesRes, tasksRes]) => {
         if (!active) return;
-        setKpis(riskRes.kpis);
-        setDrains(riskRes.drains);
-        setClusters(hotspotRes.clusters);
-        setReports(reportsRes.reports);
-        setBlockedSpamCount(reportsRes.blocked_spam_count);
-        setCollectives(collectivesRes.collectives);
-        setTasks(tasksRes.tasks);
-        setErrorMsg(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setErrorMsg(
-          err instanceof Error
-            ? err.message
-            : "Failed to connect to Pravah AI backend"
-        );
+
+        if (riskRes.status === "fulfilled") {
+          setKpis(riskRes.value.kpis);
+          setDrains(riskRes.value.drains);
+        }
+        if (hotspotRes.status === "fulfilled") {
+          setClusters(hotspotRes.value.clusters);
+        }
+        if (reportsRes.status === "fulfilled") {
+          setReports(reportsRes.value.reports);
+          setBlockedSpamCount(reportsRes.value.blocked_spam_count);
+        }
+        if (collectivesRes.status === "fulfilled") {
+          setCollectives(collectivesRes.value.collectives);
+        }
+        if (tasksRes.status === "fulfilled") {
+          setTasks(tasksRes.value.tasks);
+        }
+
+        // Only surface an error banner if core endpoints failed
+        const coreFailed =
+          riskRes.status === "rejected"
+            ? riskRes.reason
+            : hotspotRes.status === "rejected"
+              ? hotspotRes.reason
+              : reportsRes.status === "rejected"
+                ? reportsRes.reason
+                : null;
+
+        if (coreFailed) {
+          setErrorMsg(
+            coreFailed instanceof Error
+              ? coreFailed.message
+              : "Failed to connect to Pravah AI backend"
+          );
+        } else {
+          setErrorMsg(null);
+        }
       })
       .finally(() => {
         if (active) setLoadedKey(requestKey);

@@ -86,21 +86,25 @@ export default function WorkerAppPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       fetchMaintenancePriorities(simRain),
       fetchMaintenanceTasks("all"),
     ])
       .then(([prioRes, tasksRes]) => {
         if (!active) return;
-        setPriorities(prioRes.priorities);
-        setAllTasks(tasksRes.tasks);
-        setErrorMsg(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setErrorMsg(
-          err instanceof Error ? err.message : "Failed to load work orders"
-        );
+        if (prioRes.status === "fulfilled") {
+          setPriorities(prioRes.value.priorities);
+          setErrorMsg(null);
+        } else {
+          setErrorMsg(
+            prioRes.reason instanceof Error
+              ? prioRes.reason.message
+              : "Failed to load work orders"
+          );
+        }
+        if (tasksRes.status === "fulfilled") {
+          setAllTasks(tasksRes.value.tasks);
+        }
       })
       .finally(() => {
         if (active) setFetchedKey(requestKey);

@@ -286,7 +286,7 @@ function ReportDetailModalInner({
                 Dispatch {pendingReports.length} Pending Report{pendingReports.length > 1 ? "s" : ""} as Individual Worker Tasks
               </div>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Assigning creates {pendingReports.length} separate task card{pendingReports.length > 1 ? "s" : ""} on `/worker` so each ticket must be cleared individually.
+                Assigning creates {pendingReports.length} separate task card{pendingReports.length > 1 ? "s" : ""} on the Worker Workboard so each ticket must be cleared individually.
               </p>
               <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
                 <select

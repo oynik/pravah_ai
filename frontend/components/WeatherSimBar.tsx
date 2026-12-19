@@ -52,8 +52,14 @@ export default function WeatherSimBar({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-[0_2px_12px_rgba(11,37,69,0.03)]">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+    <section
+      className={`rounded-2xl border px-5 py-4 shadow-[0_4px_18px_rgba(2,132,199,0.08)] transition-colors ${
+        rainEscalated
+          ? "monsoon-shine-surge border-amber-300"
+          : "monsoon-shine-card border-sky-200/80"
+      }`}
+    >
+      <div className="relative z-10 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         {/* Left: Calm Hero Status Update */}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -148,7 +154,9 @@ export default function WeatherSimBar({
 
       {/* Expandable Sleek Monsoon Simulator Controls */}
       {(showSimControls || simRainfall !== null) && (
-        <div className="mt-3.5 flex flex-col gap-2.5 rounded-xl border border-sky-100 bg-[#F4F8FC] px-3.5 py-2.5 sm:flex-row sm:items-center">
+        <div className="relative z-10 mt-3.5 overflow-hidden rounded-xl border border-sky-200/90 bg-white/80 backdrop-blur-xs">
+          <div className="animate-pravah-wave h-1 w-full" />
+          <div className="flex flex-col gap-2.5 px-3.5 py-2.5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#0B2545]">
             <span>Rainfall Override:</span>
             <span className="rounded-md bg-white px-2 py-0.5 font-mono font-bold text-[#0284C7] shadow-2xs">
@@ -182,9 +190,10 @@ export default function WeatherSimBar({
                   }`}
                 >
                   {preset.label}
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

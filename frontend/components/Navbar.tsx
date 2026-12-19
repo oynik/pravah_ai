@@ -32,7 +32,7 @@ export default function Navbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-sky-200/80 bg-white/95 shadow-2xs backdrop-blur">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-3">
           <Link href="/officer" className="flex items-center gap-2.5">
@@ -43,14 +43,14 @@ export default function Navbar() {
               className="h-10 w-auto object-contain sm:h-11"
             />
           </Link>
-          <span className="hidden rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 sm:inline-block">
+          <span className="hidden rounded-full border border-sky-200 bg-[#F0F7FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B2545] sm:inline-block">
             KDMC • PS20
           </span>
         </div>
 
         <nav
           aria-label="Role Switcher"
-          className="flex items-center gap-1 rounded-xl border border-slate-200 bg-[#F8FAFC] p-1"
+          className="flex items-center gap-1 rounded-xl border border-sky-200 bg-[#F0F7FF] p-1"
         >
           {ROLES.map((role) => {
             const active = pathname === role.href || pathname?.startsWith(`${role.href}/`);
@@ -60,14 +60,14 @@ export default function Navbar() {
                 href={role.href}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:px-4 ${
                   active
-                    ? "bg-[#0F172A] text-white shadow-sm"
-                    : "text-slate-600 hover:bg-white hover:text-[#0F172A]"
+                    ? "bg-[#0B2545] text-white shadow-sm ring-1 ring-[#0284C7]/40"
+                    : "text-[#0B2545]/75 hover:bg-white hover:text-[#0284C7]"
                 }`}
               >
                 <span>{role.label}</span>
                 <span
                   className={`ml-1.5 hidden text-[10px] font-normal md:inline ${
-                    active ? "text-slate-300" : "text-slate-400"
+                    active ? "text-sky-200" : "text-slate-500"
                   }`}
                 >
                   {role.subtitle}
@@ -77,7 +77,7 @@ export default function Navbar() {
           })}
         </nav>
 
-        <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 lg:flex">
+        <div className="hidden items-center gap-2 rounded-full border border-sky-200 bg-[#F4F8FC] px-3 py-1 text-xs font-medium text-[#0B2545] lg:flex">
           <span
             className={`h-2 w-2 rounded-full ${
               apiState === "online"

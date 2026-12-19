@@ -236,6 +236,40 @@ class MaintenanceTaskResponse(BaseModel):
     message: str
 
 
+class MaintenanceTaskDetailItem(BaseModel):
+    id: str
+    drain_id: str
+    drain_code: str
+    drain_name: str
+    ward: str
+    drain_lat: float
+    drain_lng: float
+    assigned_crew: str
+    status: str
+    mpi_at_dispatch: float | None = None
+    worker_notes: str = ""
+    after_image_url: str | None = None
+    started_at: str | None = None
+    resolved_at: str | None = None
+    created_at: str
+    report_id: str | None = None
+    ticket_code: str | None = None
+    before_image_url: str | None = None
+    report_lat: float | None = None
+    report_lng: float | None = None
+    report_created_at: str | None = None
+    estimated_depth: str | None = None
+    report_severity: int | None = None
+    report_ai_summary: str | None = None
+
+
+class MaintenanceTasksListResponse(BaseModel):
+    tasks: list[MaintenanceTaskDetailItem]
+    total_count: int
+    active_count: int
+    resolved_count: int
+
+
 class MaintenanceResolveResponse(BaseModel):
     drain_id: str
     task: dict[str, Any]

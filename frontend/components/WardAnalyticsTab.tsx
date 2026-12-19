@@ -72,33 +72,33 @@ export default function WardAnalyticsTab({
   return (
     <div className="flex-1 space-y-4 overflow-y-auto pr-1">
       {/* 1. Ward Average MPI Chart */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+      <div className="rounded-xl border border-sky-200 bg-white p-3">
+        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0369A1]">
           Ward Avg MPI vs Flood Risk
         </h4>
         <div className="h-44 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={wardChartData} margin={{ top: 5, right: 8, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-              <XAxis dataKey="ward" tick={{ fontSize: 11, fill: "#475569" }} />
-              <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#475569" }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#E0F2FE" />
+              <XAxis dataKey="ward" tick={{ fontSize: 11, fill: "#0B2545" }} />
+              <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#0B2545" }} />
               <Tooltip
                 contentStyle={{
                   fontSize: "12px",
                   borderRadius: "8px",
-                  borderColor: "#E2E8F0",
+                  borderColor: "#BAE6FD",
                 }}
               />
-              <Bar dataKey="avg_mpi" name="Avg MPI" fill="#0F172A" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="avg_risk" name="Avg RF Risk" fill="#D97706" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="avg_mpi" name="Avg MPI" fill="#0B2545" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="avg_risk" name="Avg RF Risk" fill="#0284C7" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
       {/* 2. 0-100 mm/hr Rainfall Risk Curve */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+      <div className="rounded-xl border border-sky-200 bg-white p-3">
+        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0369A1]">
           0–100 mm/hr Rainfall Risk Curve (Random Forest)
         </h4>
         <div className="h-44 w-full">
@@ -143,20 +143,20 @@ export default function WardAnalyticsTab({
       </div>
 
       {/* 3. Dominant Causes Breakdown */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3">
-        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+      <div className="rounded-xl border border-sky-200 bg-white p-3">
+        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-[#0369A1]">
           Historical &amp; Live Cause Breakdown
         </h4>
         <div className="space-y-1.5">
           {data.cause_breakdown.slice(0, 6).map((item) => (
             <div
               key={item.cause}
-              className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-2.5 py-1.5 text-xs"
+              className="flex items-center justify-between rounded-lg bg-[#F4F8FC] px-2.5 py-1.5 text-xs"
             >
-              <span className="font-medium capitalize text-[#0F172A]">
+              <span className="font-medium capitalize text-[#0B2545]">
                 {item.cause.replace(/_/g, " ")}
               </span>
-              <span className="font-mono font-bold text-slate-600">{item.count}</span>
+              <span className="font-mono font-bold text-[#0284C7]">{item.count}</span>
             </div>
           ))}
         </div>

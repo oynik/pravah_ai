@@ -189,7 +189,7 @@ export default function ReportForm({
         <button
           type="submit"
           disabled={submitting || !file}
-          className="min-h-[48px] w-full rounded-xl bg-[#0F172A] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
+          className="min-h-[48px] w-full rounded-xl bg-[#0B2545] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#0284C7] disabled:opacity-50"
         >
           {submitting
             ? "Uploading & Verifying with Gemini Vision AI..."

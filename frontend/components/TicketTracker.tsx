@@ -80,19 +80,19 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
     <div className="space-y-4">
       <form
         onSubmit={handleLookup}
-        className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row"
+        className="flex flex-col gap-2 rounded-2xl border border-sky-200 bg-white p-4 shadow-xs sm:flex-row"
       >
         <input
           type="text"
           value={ticketInput}
           onChange={(e) => setTicketInput(e.target.value)}
           placeholder="Enter Ticket Code (e.g. PRV-2026-4812AB)"
-          className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-[#F8FAFC] px-3.5 py-2 font-mono text-xs uppercase text-[#0F172A] placeholder:normal-case"
+          className="min-h-[44px] flex-1 rounded-xl border border-sky-200 bg-[#F4F8FC] px-3.5 py-2 font-mono text-xs uppercase text-[#0B2545] placeholder:normal-case"
         />
         <button
           type="submit"
           disabled={loading}
-          className="min-h-[44px] rounded-xl bg-[#0F172A] px-5 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="min-h-[44px] rounded-xl bg-[#0B2545] px-5 py-2 text-xs font-bold text-white hover:bg-[#0284C7] disabled:opacity-50"
         >
           {loading ? "Checking..." : "Track Status"}
         </button>
@@ -136,7 +136,7 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
 
           {/* 3-Step Timeline (unless rejected) */}
           {rep.is_valid ? (
-            <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-100 bg-[#F8FAFC] p-3">
+            <div className="grid grid-cols-3 gap-2 rounded-xl border border-sky-100 bg-[#F4F8FC] p-3">
               {TIMELINE_STEPS.map((step, idx) => {
                 const done = idx <= activeStep;
                 return (
@@ -146,7 +146,7 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
                         done
                           ? idx === 2
                             ? "bg-[#059669] text-white"
-                            : "bg-[#0F172A] text-white"
+                            : "bg-[#0284C7] text-white"
                           : "bg-slate-200 text-slate-500"
                       }`}
                     >
@@ -154,7 +154,7 @@ export default function TicketTracker({ initialTicket = "" }: TicketTrackerProps
                     </div>
                     <div
                       className={`mt-1 text-[11px] font-semibold ${
-                        done ? "text-[#0F172A]" : "text-slate-400"
+                        done ? "text-[#0B2545]" : "text-slate-400"
                       }`}
                     >
                       {step.label}

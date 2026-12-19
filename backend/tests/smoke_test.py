@@ -132,6 +132,12 @@ def run_smoke_test(base_url: str, full_lifecycle: bool = False) -> None:
         assert "collectives" in coll_data and "total_pending_reports" in coll_data
         print(f"[PASS] GET /api/maintenance/collectives -> {len(coll_data['collectives'])} groups ({coll_data['total_pending_reports']} pending)")
 
+        rtasks = client.get(f"{base}/api/maintenance/tasks")
+        rtasks.raise_for_status()
+        tasks_data = rtasks.json()
+        assert "tasks" in tasks_data and "active_count" in tasks_data and "resolved_count" in tasks_data
+        print(f"[PASS] GET /api/maintenance/tasks -> active={tasks_data['active_count']}, resolved={tasks_data['resolved_count']}")
+
         if full_lifecycle:
             # Exercise assign -> start -> GPS check -> Vision Gatekeeper on lowest-impact drain
             target_item = priorities[-1]

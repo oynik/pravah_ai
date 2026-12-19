@@ -25,37 +25,51 @@ export default function WeatherSimBar({
 }: WeatherSimBarProps) {
   const effectiveRain =
     simRainfall !== null ? simRainfall : (kpis?.live_rainfall_mm_hr ?? 0);
+  const rainEscalated = effectiveRain >= 20;
 
   return (
-    <section className="border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+    <section className="border-b border-sky-200 bg-white px-4 py-3 sm:px-6">
       <div className="mx-auto flex max-w-[1600px] flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         {/* Left: Live Telemetry + 0-120 mm/hr Monsoon Simulator */}
-        <div className="flex flex-1 flex-col gap-2 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3">
+        <div
+          className={`flex flex-1 flex-col gap-2 rounded-xl border p-3 transition-colors ${
+            rainEscalated
+              ? "border-amber-300 bg-amber-50/70"
+              : "border-sky-200 bg-[#F4F8FC]"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-600" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-xs font-semibold text-[#0369A1]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#0284C7]" />
                 Live Open-Meteo: {kpis ? `${kpis.live_rainfall_mm_hr} mm/hr` : "--"}
               </span>
               <span className="text-[11px] font-medium text-slate-500">
                 {kpis?.weather_source ?? "Loading weather telemetry..."}
               </span>
+              {rainEscalated && (
+                <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                  Monsoon Alert: Priority Zones Highlighted
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#0F172A]">
+              <span className="text-xs font-semibold text-[#0B2545]">
                 Monsoon Simulator:
               </span>
               <span
                 className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
-                  simRainfall !== null
-                    ? "bg-amber-100 text-amber-800"
-                    : "bg-slate-200 text-slate-700"
+                  rainEscalated
+                    ? "bg-amber-600 text-white"
+                    : simRainfall !== null
+                      ? "bg-[#E0F2FE] text-[#0369A1]"
+                      : "bg-slate-200 text-[#0B2545]"
                 }`}
               >
                 {effectiveRain.toFixed(0)} mm/hr
               </span>
               {isUpdating && (
-                <span className="text-[11px] font-medium text-sky-600">
+                <span className="text-[11px] font-semibold text-[#0284C7]">
                   Recalculating...
                 </span>
               )}
@@ -71,7 +85,7 @@ export default function WeatherSimBar({
               value={effectiveRain}
               onChange={(e) => onSimChange(Number(e.target.value))}
               aria-label="Monsoon Simulator Rainfall mm per hour"
-              className="h-2 w-full cursor-pointer accent-slate-900 sm:flex-1"
+              className="h-2 w-full cursor-pointer accent-[#0284C7] sm:flex-1"
             />
             <div className="flex flex-wrap gap-1.5">
               {PRESETS.map((preset) => {
@@ -83,10 +97,10 @@ export default function WeatherSimBar({
                     key={preset.label}
                     type="button"
                     onClick={() => onSimChange(preset.value)}
-                    className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                    className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
                       isSelected
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                        ? "border-[#0B2545] bg-[#0B2545] text-white"
+                        : "border-sky-200 bg-white text-[#0B2545] hover:border-[#0284C7] hover:bg-sky-50"
                     }`}
                   >
                     {preset.label}
@@ -99,7 +113,13 @@ export default function WeatherSimBar({
 
         {/* Right: 4 Operational KPIs */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:w-[580px]">
-          <div className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2.5">
+          <div
+            className={`rounded-xl border px-3 py-2.5 transition ${
+              rainEscalated && (kpis?.critical_count ?? 0) > 0
+                ? "border-red-400 bg-red-50 ring-2 ring-red-200"
+                : "border-red-200 bg-red-50/70"
+            }`}
+          >
             <div className="truncate text-[10px] font-bold uppercase tracking-wide text-red-700">
               Critical (≥80)
             </div>
@@ -109,7 +129,13 @@ export default function WeatherSimBar({
             <div className="truncate text-[10px] text-red-600/80">Immediate jetting</div>
           </div>
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2.5">
+          <div
+            className={`rounded-xl border px-3 py-2.5 transition ${
+              rainEscalated && (kpis?.high_count ?? 0) > 0
+                ? "border-amber-400 bg-amber-50 ring-2 ring-amber-200"
+                : "border-amber-200 bg-amber-50/70"
+            }`}
+          >
             <div className="truncate text-[10px] font-bold uppercase tracking-wide text-amber-800">
               High Risk (55–79)
             </div>
@@ -119,11 +145,11 @@ export default function WeatherSimBar({
             <div className="truncate text-[10px] text-amber-700/80">Pre-monsoon desilt</div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          <div className="rounded-xl border border-sky-200 bg-[#F4F8FC] px-3 py-2.5">
+            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-[#0369A1]">
               Avg Ward MPI
             </div>
-            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0F172A]">
+            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0B2545]">
               {kpis ? kpis.avg_mpi.toFixed(1) : "--"}
             </div>
             <div className="truncate text-[10px] text-slate-500">
@@ -131,11 +157,11 @@ export default function WeatherSimBar({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-500">
+          <div className="rounded-xl border border-sky-200 bg-[#F4F8FC] px-3 py-2.5">
+            <div className="truncate text-[10px] font-bold uppercase tracking-wide text-[#0369A1]">
               Hotspots
             </div>
-            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0F172A]">
+            <div className="mt-0.5 text-2xl font-bold leading-tight text-[#0B2545]">
               {kpis ? kpis.active_hotspots : "--"}
             </div>
             <div className="truncate text-[10px] text-slate-500">

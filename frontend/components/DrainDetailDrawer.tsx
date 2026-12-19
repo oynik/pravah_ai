@@ -316,7 +316,7 @@ function DrainDetailDrawerContent({
               <select
                 value={selectedCrew}
                 onChange={(e) => setSelectedCrew(e.target.value)}
-                className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-[#0F172A]"
+                className="flex-1 rounded-lg border border-sky-200 bg-white px-2.5 py-2 text-xs font-medium text-[#0B2545]"
               >
                 {KDMC_CREWS.map((crew) => (
                   <option key={crew} value={crew}>
@@ -328,7 +328,7 @@ function DrainDetailDrawerContent({
                 type="button"
                 disabled={assigning}
                 onClick={handleAssign}
-                className="rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                className="rounded-lg bg-[#0284C7] px-4 py-2 text-xs font-bold text-white hover:bg-[#0369A1] disabled:opacity-60"
               >
                 {assigning ? "Assigning..." : "Assign Crew"}
               </button>

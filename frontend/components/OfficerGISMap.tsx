@@ -17,6 +17,7 @@ interface OfficerGISMapProps {
   drains: DrainRiskItem[];
   clusters: HotspotCluster[];
   reports?: ReportItem[];
+  effectiveRainfallMmHr?: number;
   selectedDrainId: string | null;
   focusLocation?: { lat: number; lng: number } | null;
   onSelectDrain: (drainId: string) => void;
@@ -28,6 +29,7 @@ export default function OfficerGISMap({
   drains,
   clusters,
   reports = [],
+  effectiveRainfallMmHr = 0,
   selectedDrainId,
   focusLocation = null,
   onSelectDrain,
@@ -143,21 +145,36 @@ export default function OfficerGISMap({
     }
 
     if (showPins) {
+      const rainSurge = effectiveRainfallMmHr >= 20;
       for (const drain of drains) {
         const isSelected = drain.id === selectedDrainId;
+        const isEscalated = drain.priority_tier === "CRITICAL" || drain.priority_tier === "HIGH";
         const radius =
           drain.priority_tier === "CRITICAL"
-            ? 9
+            ? 9.5
             : drain.priority_tier === "HIGH"
-              ? 7.5
+              ? 8
               : 6;
+
+        // Highlight priority zones visually with an outer surge halo when rainfall increases
+        if (isEscalated && (rainSurge || drain.priority_tier === "CRITICAL")) {
+          const halo = L.circle([drain.lat, drain.lng], {
+            radius: drain.priority_tier === "CRITICAL" ? 190 : 140,
+            color: drain.priority_tier === "CRITICAL" ? "#DC2626" : "#D97706",
+            weight: rainSurge ? 2.2 : 1.4,
+            fillColor: drain.priority_tier === "CRITICAL" ? "#FCA5A5" : "#FCD34D",
+            fillOpacity: rainSurge ? 0.22 : 0.12,
+            interactive: false,
+          });
+          halo.addTo(markerGroup);
+        }
 
         const marker = L.circleMarker([drain.lat, drain.lng], {
           radius: isSelected ? radius + 3 : radius,
-          color: isSelected ? "#0F172A" : "#FFFFFF",
+          color: isSelected ? "#0B2545" : "#FFFFFF",
           weight: isSelected ? 3 : 1.75,
           fillColor: drain.map_color,
-          fillOpacity: 0.95,
+          fillOpacity: 0.96,
         });
 
         marker.bindTooltip(
@@ -239,6 +256,7 @@ export default function OfficerGISMap({
     clusters,
     reports,
     selectedDrainId,
+    effectiveRainfallMmHr,
     showPins,
     showHeatmap,
     showHotspots,
@@ -246,17 +264,17 @@ export default function OfficerGISMap({
   ]);
 
   return (
-    <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="relative h-full min-h-[460px] w-full overflow-hidden rounded-2xl border border-sky-200 bg-white shadow-sm">
       <div ref={containerRef} className="h-full w-full min-h-[460px]" />
 
       {/* Top-Right Layer Controls */}
-      <div className="absolute right-3 top-3 z-[400] flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-md backdrop-blur">
+      <div className="absolute right-3 top-3 z-[400] flex flex-wrap gap-1.5 rounded-xl border border-sky-200 bg-white/95 p-1.5 shadow-md backdrop-blur">
         <button
           type="button"
           onClick={() => setShowPins((v) => !v)}
           className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
             showPins
-              ? "bg-slate-900 text-white"
+              ? "bg-[#0B2545] text-white"
               : "bg-slate-100 text-slate-600 hover:bg-slate-200"
           }`}
         >
@@ -289,7 +307,7 @@ export default function OfficerGISMap({
           onClick={() => setShowCitizenPins((v) => !v)}
           className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
             showCitizenPins
-              ? "bg-violet-700 text-white"
+              ? "bg-[#0284C7] text-white"
               : "bg-slate-100 text-slate-600 hover:bg-slate-200"
           }`}
         >

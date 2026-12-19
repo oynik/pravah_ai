@@ -10,6 +10,7 @@ import type {
   MaintenancePrioritiesResponse,
   MaintenanceResolveResponse,
   MaintenanceTaskResponse,
+  MaintenanceTasksListResponse,
   ReportSubmitResponse,
   ReportsListResponse,
   ReportTicketResponse,
@@ -182,6 +183,17 @@ export function assignCrewToReport(
 
 export function fetchCollectives(): Promise<CollectivesResponse> {
   return requestJson<CollectivesResponse>("/api/maintenance/collectives");
+}
+
+export function fetchMaintenanceTasks(
+  statusFilter: "all" | "active" | "resolved" = "all",
+  crew?: string
+): Promise<MaintenanceTasksListResponse> {
+  const params = new URLSearchParams({ status_filter: statusFilter });
+  if (crew && crew !== "ALL") params.set("crew", crew);
+  return requestJson<MaintenanceTasksListResponse>(
+    `/api/maintenance/tasks?${params.toString()}`
+  );
 }
 
 export function assignCollective(

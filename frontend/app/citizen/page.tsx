@@ -60,19 +60,19 @@ export default function CitizenPortalPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen bg-[#F4F8FC] text-[#0B2545]">
       <Navbar />
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-5">
         {/* Mobile-First 3-Tab Switcher */}
-        <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+        <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-sky-200 bg-white p-1.5 shadow-xs">
           <button
             type="button"
             onClick={() => setActiveTab("report")}
             className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
               activeTab === "report"
-                ? "bg-[#0F172A] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-50"
+                ? "bg-[#0B2545] text-white shadow-xs"
+                : "text-[#0B2545]/75 hover:bg-sky-50"
             }`}
           >
             Report Issue
@@ -82,8 +82,8 @@ export default function CitizenPortalPage() {
             onClick={() => setActiveTab("map")}
             className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
               activeTab === "map"
-                ? "bg-[#0F172A] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-50"
+                ? "bg-[#0B2545] text-white shadow-xs"
+                : "text-[#0B2545]/75 hover:bg-sky-50"
             }`}
           >
             Flood Map
@@ -93,8 +93,8 @@ export default function CitizenPortalPage() {
             onClick={() => setActiveTab("track")}
             className={`min-h-[42px] rounded-xl text-xs font-bold transition ${
               activeTab === "track"
-                ? "bg-[#0F172A] text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-50"
+                ? "bg-[#0B2545] text-white shadow-xs"
+                : "text-[#0B2545]/75 hover:bg-sky-50"
             }`}
           >
             Track Report

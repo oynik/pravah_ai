@@ -230,6 +230,40 @@ export interface MaintenanceTaskResponse {
   message: string;
 }
 
+export interface MaintenanceTaskDetailItem {
+  id: string;
+  drain_id: string;
+  drain_code: string;
+  drain_name: string;
+  ward: string;
+  drain_lat: number;
+  drain_lng: number;
+  assigned_crew: string;
+  status: string;
+  mpi_at_dispatch?: number | null;
+  worker_notes: string;
+  after_image_url?: string | null;
+  started_at?: string | null;
+  resolved_at?: string | null;
+  created_at: string;
+  report_id?: string | null;
+  ticket_code?: string | null;
+  before_image_url?: string | null;
+  report_lat?: number | null;
+  report_lng?: number | null;
+  report_created_at?: string | null;
+  estimated_depth?: string | null;
+  report_severity?: number | null;
+  report_ai_summary?: string | null;
+}
+
+export interface MaintenanceTasksListResponse {
+  tasks: MaintenanceTaskDetailItem[];
+  total_count: number;
+  active_count: number;
+  resolved_count: number;
+}
+
 export interface CleanupVerdict {
   is_valid_drain_scene: boolean;
   is_cleaned: boolean;

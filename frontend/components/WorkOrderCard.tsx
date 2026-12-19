@@ -13,6 +13,7 @@ import type {
 interface WorkOrderCardProps {
   item: MaintenancePriorityItem;
   rank: number;
+  taskAssignedAt?: string | null;
   workerCoords: { lat: number; lng: number } | null;
   onRequestGps: () => void;
   onUpdated: (resolvedInfo?: MaintenanceResolveResponse) => void;
@@ -37,6 +38,7 @@ function haversineMeters(
 export default function WorkOrderCard({
   item,
   rank,
+  taskAssignedAt = null,
   workerCoords,
   onRequestGps,
   onUpdated,
@@ -73,10 +75,10 @@ export default function WorkOrderCard({
 
   const tierStyle =
     drain.priority_tier === "CRITICAL"
-      ? "border-l-[#DC2626] bg-red-50/20"
+      ? "border-l-[#DC2626]"
       : drain.priority_tier === "HIGH"
-        ? "border-l-[#D97706] bg-amber-50/20"
-        : "border-l-[#059669] bg-white";
+        ? "border-l-[#D97706]"
+        : "border-l-[#0284C7]";
 
   const handleStart = async () => {
     if (!task_id) return;
@@ -129,33 +131,34 @@ export default function WorkOrderCard({
 
   return (
     <article
-      className={`rounded-2xl border border-slate-200 border-l-4 ${tierStyle} bg-white p-4 shadow-xs`}
+      className={`rounded-2xl border border-sky-200 border-l-4 ${tierStyle} bg-white p-4 shadow-xs`}
     >
       {/* Top Row: Rank, Code, Ticket Badge, MPI */}
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-xs font-bold text-slate-400">
+            <span className="font-mono text-xs font-bold text-[#0284C7]">
               #{rank}
             </span>
-            <span className="font-mono text-xs font-semibold text-slate-600">
+            <span className="font-mono text-xs font-semibold text-[#0B2545]">
               {drain.code}
             </span>
             {ticket_code && (
-              <span className="rounded-full bg-violet-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-violet-900">
+              <span className="rounded-full bg-[#0B2545] px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
                 Ticket: {ticket_code}
               </span>
             )}
             {assigned_crew && (
-              <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
+              <span className="rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-bold text-[#0369A1]">
                 {assigned_crew} ({task_status})
               </span>
             )}
           </div>
-          <h3 className="mt-1 text-base font-bold text-[#0F172A]">{drain.name}</h3>
+          <h3 className="mt-1 text-base font-bold text-[#0B2545]">{drain.name}</h3>
           <p className="text-xs text-slate-500">
             {drain.ward}
-            {report_created_at && ` • Reported ${formatISTDateTime(report_created_at)}`}
+            {taskAssignedAt && ` • Assigned ${formatISTDateTime(taskAssignedAt)}`}
+            {!taskAssignedAt && report_created_at && ` • Reported ${formatISTDateTime(report_created_at)}`}
           </p>
         </div>
 
@@ -166,164 +169,138 @@ export default function WorkOrderCard({
           >
             {drain.mpi_score}
           </div>
-          <div className="mt-0.5 text-[10px] font-bold uppercase text-slate-500">
-            MPI • {drain.priority_tier}
+          <div className="mt-1 text-[10px] font-bold uppercase text-slate-500">
+            {drain.priority_tier}
           </div>
         </div>
       </div>
 
-      {/* Required Equipment + Silt Info */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-lg bg-slate-900 px-2.5 py-1 font-semibold text-white">
-          Gear: {required_equipment}
-        </span>
-        <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono font-semibold text-slate-700">
-          Silt: {drain.silt_level_pct}%
-        </span>
-        {estimated_depth && (
-          <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-semibold capitalize text-amber-800">
-            Depth: {estimated_depth}
+      {/* Citizen Summary + Equipment */}
+      <div className="mt-2.5 space-y-1.5 rounded-xl border border-sky-100 bg-[#F4F8FC] px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-slate-500">Equipment: </span>
+            <strong className="text-[#0B2545]">{required_equipment}</strong>
+          </div>
+          <span className="font-mono text-slate-600">
+            Silt {drain.silt_level_pct}%
+            {estimated_depth ? ` • Depth: ${estimated_depth}` : ""}
           </span>
+        </div>
+        {report_ai_summary && (
+          <p className="text-[11px] text-slate-700">{report_ai_summary}</p>
         )}
       </div>
 
-      <p className="mt-2 text-xs text-slate-600">
-        {report_ai_summary || drain.top_factor}
-      </p>
-
-      {/* Before Photo Preview (specific citizen report photo) */}
-      {before_image_url && (
-        <div className="mt-3 rounded-xl border border-slate-200 bg-[#F8FAFC] p-2">
-          <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase text-slate-500">
-            <span>Before Photo {ticket_code ? `(${ticket_code})` : "(Citizen Report)"}</span>
-            <span className="font-mono font-normal">
-              {targetLat.toFixed(5)}, {targetLng.toFixed(5)}
-            </span>
-          </div>
+      {/* Citizen Before Photo + Navigate + GPS Proximity Verification */}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        {before_image_url && (
           <SafePhoto
             src={before_image_url}
-            alt={`Before photo for ${ticket_code || drain.code}`}
-            className="h-36 w-full rounded-lg object-cover bg-slate-200"
-            fallbackText="Before photo unavailable"
+            alt={`Before cleanup ${ticket_code || drain.code}`}
+            className="h-16 w-20 rounded-lg border border-sky-200 object-cover bg-slate-100"
+            fallbackText="No photo"
           />
-        </div>
-      )}
-
-      {/* Thumb-Friendly Actions: Navigate + Start Work */}
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <a
-          href={mapsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#0F172A] hover:bg-slate-50"
-        >
-          Navigate (Google Maps) ↗
-        </a>
-
-        {task_id && task_status === "assigned" ? (
+        )}
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-sky-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0B2545] hover:bg-sky-50"
+          >
+            Navigate ({targetLat.toFixed(4)}, {targetLng.toFixed(4)}) ↗
+          </a>
           <button
             type="button"
-            disabled={busyAction !== null}
-            onClick={handleStart}
-            className="min-h-[44px] rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+            onClick={onRequestGps}
+            className={`inline-flex min-h-[40px] items-center rounded-xl border px-3 py-2 text-[11px] font-bold ${
+              !workerCoords
+                ? "border-amber-300 bg-amber-50 text-amber-800"
+                : isNearSite
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-rose-300 bg-rose-50 text-rose-800"
+            }`}
           >
-            {busyAction === "start" ? "Starting..." : "Start Work"}
+            {!workerCoords
+              ? "GPS Needed (Tap)"
+              : isNearSite
+                ? `GPS Verified: ${distanceM}m ✓`
+                : `Too far: ${distanceM}m (Need ≤1,500m)`}
           </button>
-        ) : (
-          <div className="flex min-h-[44px] items-center justify-center rounded-xl bg-slate-100 px-3 text-xs font-semibold text-slate-600">
-            {task_status === "in_progress"
-              ? "Crew On-Site (In Progress)"
-              : "Ready for Desilting Proof"}
-          </div>
-        )}
+        </div>
       </div>
 
-      {/* Closed-Loop Cleanup Proof Upload + IP/GPS Check + Mark Cleaned */}
-      <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
-            On-Site Proof &amp; Verification
-          </span>
-          {distanceM === null ? (
-            <button
-              type="button"
-              onClick={onRequestGps}
-              className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900"
-            >
-              Enable GPS Check
-            </button>
-          ) : isNearSite ? (
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
-              GPS Verified: {distanceM}m from site ✓
-            </span>
-          ) : (
-            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[10px] font-bold text-rose-800">
-              Too far: {distanceM}m (Need ≤1,500m)
-            </span>
-          )}
+      {/* Start Work CTA (when assigned & not yet started) */}
+      {task_id && task_status === "assigned" && (
+        <button
+          type="button"
+          disabled={busyAction !== null}
+          onClick={handleStart}
+          className="mt-3 min-h-[44px] w-full rounded-xl bg-[#0B2545] px-4 py-2 text-xs font-bold text-white hover:bg-[#133660] disabled:opacity-50"
+        >
+          {busyAction === "start" ? "Starting..." : "Start Field Work"}
+        </button>
+      )}
+
+      {/* Closed-Loop After Photo Upload & Resolve Form */}
+      <div className="mt-3 space-y-2 rounded-xl border border-sky-200 bg-[#F0F7FF] p-3">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-[#0369A1]">
+          {ticket_code
+            ? `Resolve Ticket ${ticket_code} (On-Site GPS + Vision Check)`
+            : "Verify On-Site & Upload After-Cleaning Proof"}
         </div>
 
-        <label className="flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-[#0F172A] hover:border-slate-400">
-          <span>
-            {proofFile ? `Selected: ${proofFile.name}` : "Upload After-Cleaning Proof Photo"}
-          </span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={(e) => {
-              setProofFile(e.target.files?.[0] ?? null);
-              setRejectedVerdict(null);
-              setErrorMsg(null);
-            }}
-            className="hidden"
-          />
-        </label>
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(e) => {
+            setProofFile(e.target.files?.[0] ?? null);
+            setErrorMsg(null);
+            setRejectedVerdict(null);
+          }}
+          className="block w-full text-xs text-slate-600 file:mr-3 file:min-h-[38px] file:rounded-lg file:border-0 file:bg-[#0B2545] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+        />
 
         <input
           type="text"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Worker notes (e.g. Jetting done, silt bags cleared)"
-          className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-[#0F172A]"
+          placeholder="Worker cleanup notes (e.g. silt cleared, grate unblocked)"
+          className="min-h-[40px] w-full rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs text-[#0B2545]"
         />
 
-        {rejectedVerdict ? (
-          <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-[#DC2626]">
-                Vision AI Blocked Reset
-              </span>
-              <span className="font-mono text-[11px] font-bold">
-                Blockage: {rejectedVerdict.residual_blockage_pct}%
-              </span>
-            </div>
-            <p className="mt-1">{rejectedVerdict.ai_summary}</p>
-            <p className="mt-1 text-[11px] font-semibold text-rose-700">
-              {!rejectedVerdict.is_valid_drain_scene
-                ? "Garbage/non-drain image detected. Upload an actual photo of the cleared drain."
-                : "Drain still appears blocked. Complete cleaning and upload a clear photo."}
-            </p>
+        {errorMsg && (
+          <div className="space-y-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
+            <div className="font-semibold text-rose-800">{errorMsg}</div>
+            {rejectedVerdict && (
+              <div className="flex flex-wrap gap-3 text-[11px] text-rose-700">
+                <span>
+                  Scene check:{" "}
+                  <strong>
+                    {rejectedVerdict.is_valid_drain_scene ? "Valid drain" : "Fake / Non-drain photo"}
+                  </strong>
+                </span>
+                <span>
+                  Residual blockage: <strong>{rejectedVerdict.residual_blockage_pct}%</strong>
+                </span>
+              </div>
+            )}
           </div>
-        ) : (
-          errorMsg && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
-              {errorMsg}
-            </div>
-          )
         )}
 
         <button
           type="button"
           disabled={busyAction !== null || !proofFile}
           onClick={handleResolve}
-          className="min-h-[48px] w-full rounded-xl bg-[#059669] px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+          className="min-h-[44px] w-full rounded-xl bg-[#0284C7] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#0369A1] disabled:opacity-50"
         >
           {busyAction === "resolve"
-            ? "Verifying Location (IP + GPS) & Vision AI..."
+            ? "Verifying GPS & Gemini Cleanup Proof..."
             : ticket_code
-              ? `Verify & Clear Ticket ${ticket_code}`
-              : "Verify & Mark Cleaned (Reset Drain)"}
+              ? `Verify Site & Resolve ${ticket_code}`
+              : "Verify Site & Mark Drain Cleaned"}
         </button>
       </div>
     </article>

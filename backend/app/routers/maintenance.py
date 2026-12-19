@@ -26,7 +26,9 @@ from app.schemas import (
     MaintenancePrioritiesResponse,
     MaintenancePriorityItem,
     MaintenanceResolveResponse,
+    MaintenanceTaskDetailItem,
     MaintenanceTaskResponse,
+    MaintenanceTasksListResponse,
     ReportItem,
 )
 from app.services.geo_math import (
@@ -192,6 +194,8 @@ def get_pending_collectives() -> CollectivesResponse:
 
         if nearest and nearest_dist is not None and nearest_dist <= COLLECTIVE_RADIUS_M:
             area_label = f"{nearest['name']} ({nearest['code']})"
+        elif len(group) == 1:
+            area_label = f"Unmapped Spot • {rec_ward.split(' - ')[0]}"
         else:
             area_label = f"New Unmapped Cluster • {rec_ward.split(' - ')[0]}"
 
@@ -449,6 +453,93 @@ async def get_maintenance_priorities(
     return MaintenancePrioritiesResponse(
         effective_rainfall_mm_hr=round(effective_rain, 2),
         priorities=items,
+    )
+
+
+@router.get("/tasks", response_model=MaintenanceTasksListResponse)
+def list_maintenance_tasks(
+    status_filter: str = Query(default="all", pattern="^(all|active|resolved)$"),
+    crew: str | None = Query(default=None),
+) -> MaintenanceTasksListResponse:
+    """List all maintenance tasks (active & completed) enriched with drain and report metadata."""
+    supabase = get_supabase()
+    task_rows = (
+        supabase.table("maintenance_tasks")
+        .select("*")
+        .order("created_at", desc=True)
+        .execute()
+        .data
+        or []
+    )
+    drains = supabase.table("drains").select("id, code, name, ward, lat, lng").execute().data or []
+    drain_map = {str(d["id"]): d for d in drains}
+
+    reports = (
+        supabase.table("citizen_reports")
+        .select("id, ticket_code, drain_id, image_url, lat, lng, created_at, estimated_depth, severity, ai_summary")
+        .execute()
+        .data
+        or []
+    )
+    report_by_id = {str(r["id"]): r for r in reports}
+
+    active_count = 0
+    resolved_count = 0
+    items: list[MaintenanceTaskDetailItem] = []
+
+    for row in task_rows:
+        st = str(row.get("status") or "assigned")
+        if st == "resolved":
+            resolved_count += 1
+        else:
+            active_count += 1
+
+        if status_filter == "active" and st == "resolved":
+            continue
+        if status_filter == "resolved" and st != "resolved":
+            continue
+        if crew and crew != "ALL" and row.get("assigned_crew") != crew:
+            continue
+
+        did = str(row["drain_id"])
+        drain = drain_map.get(did)
+        rid = str(row["report_id"]) if row.get("report_id") else None
+        rep = report_by_id.get(rid) if rid else None
+
+        items.append(
+            MaintenanceTaskDetailItem(
+                id=str(row["id"]),
+                drain_id=did,
+                drain_code=drain["code"] if drain else "KDMC-DRAIN",
+                drain_name=drain["name"] if drain else "KDMC Drain Node",
+                ward=drain["ward"] if drain else "KDMC",
+                drain_lat=float(drain["lat"]) if drain else 19.2335,
+                drain_lng=float(drain["lng"]) if drain else 73.1165,
+                assigned_crew=str(row.get("assigned_crew") or "Unassigned"),
+                status=st,
+                mpi_at_dispatch=row.get("mpi_at_dispatch"),
+                worker_notes=str(row.get("worker_notes") or ""),
+                after_image_url=row.get("after_image_url"),
+                started_at=str(row["started_at"]) if row.get("started_at") else None,
+                resolved_at=str(row["resolved_at"]) if row.get("resolved_at") else None,
+                created_at=str(row["created_at"]),
+                report_id=rid,
+                ticket_code=rep["ticket_code"] if rep else None,
+                before_image_url=rep["image_url"] if rep else None,
+                report_lat=float(rep["lat"]) if rep else None,
+                report_lng=float(rep["lng"]) if rep else None,
+                report_created_at=str(rep["created_at"]) if rep else None,
+                estimated_depth=rep.get("estimated_depth") if rep else None,
+                report_severity=int(rep["severity"]) if rep and rep.get("severity") is not None else None,
+                report_ai_summary=rep.get("ai_summary") if rep else None,
+            )
+        )
+
+    return MaintenanceTasksListResponse(
+        tasks=items,
+        total_count=len(items),
+        active_count=active_count,
+        resolved_count=resolved_count,
     )
 
 
